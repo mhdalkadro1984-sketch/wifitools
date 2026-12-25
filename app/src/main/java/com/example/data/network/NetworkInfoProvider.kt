@@ -1,0 +1,239 @@
+package com.example.data.network
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.example.data.model.ConnectionKind
+import com.example.data.model.NetworkSnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import kotlin.math.roundToInt
+
+class NetworkInfoProvider(
+    private val context: Context,
+    private val okHttpClient: OkHttpClient
+) {
+    private val connectivityManager =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private val wifiManager =
+        context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+
+    fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    @Suppress("DEPRECATION")
+    fun readSnapshot(existingPublicIp: String? = null, existingIsp: String? = null): NetworkSnapshot {
+        val activeNetwork = connectivityManager.activeNetwork
+        val capabilities = activeNetwork?.let { connectivityManager.getNetworkCapabilities(it) }
+        val linkProperties = activeNetwork?.let { connectivityManager.getLinkProperties(it) }
+        val hasPerm = hasLocationPermission()
+
+        if (activeNetwork == null || capabilities == null) {
+            return NetworkSnapshot(
+                isConnected = false,
+                connectionKind = ConnectionKind.OFFLINE,
+                locationPermissionGranted = hasPerm
+            )
+        }
+
+        val isConnected = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val kind = when {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> ConnectionKind.WIFI
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> ConnectionKind.CELLULAR
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> ConnectionKind.ETHERNET
+            else -> ConnectionKind.OFFLINE
+        }
+
+        val ipv4Link = linkProperties?.linkAddresses?.firstOrNull { it.address is Inet4Address }
+        val localIp = ipv4Link?.address?.hostAddress ?: findFallbackIpv4()
+        val subnetMask = ipv4Link?.prefixLength?.let { prefixLengthToMask(it) }
+
+        val gatewayFromRoute = linkProperties?.routes
+            ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+            ?.gateway?.hostAddress
+
+        val dnsServers = linkProperties?.dnsServers
+            ?.mapNotNull { it.hostAddress }
+            ?.distinct()
+            ?: emptyList()
+
+        var ssid: String? = null
+        var bssid: String? = null
+        var linkSpeedMbps: Int? = null
+        var frequencyMhz: Int? = null
+        var rssiDbm: Int? = null
+        var wifiStandardLabel: String? = null
+        var gatewayIp = gatewayFromRoute
+        var ssidHidden = false
+
+        if (kind == ConnectionKind.WIFI) {
+            val wifiInfo: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                (capabilities.transportInfo as? WifiInfo) ?: readLegacyWifiInfo()
+            } else {
+                readLegacyWifiInfo()
+            }
+
+            if (wifiInfo != null) {
+                val rawSsid = wifiInfo.ssid?.trim('"')
+                if (rawSsid.isNullOrBlank() || rawSsid.equals("<unknown ssid>", ignoreCase = true)) {
+                    ssidHidden = !hasPerm
+                    ssid = null
+                } else {
+                    ssid = rawSsid
+                }
+
+                val rawBssid = wifiInfo.bssid
+                if (!rawBssid.isNullOrBlank() && rawBssid != "02:00:00:00:00:00") {
+                    bssid = rawBssid
+                }
+
+                if (wifiInfo.linkSpeed > 0) {
+                    linkSpeedMbps = wifiInfo.linkSpeed
+                }
+                if (wifiInfo.frequency > 0) {
+                    frequencyMhz = wifiInfo.frequency
+                }
+                if (wifiInfo.rssi in -126..0) {
+                    rssiDbm = wifiInfo.rssi
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    wifiStandardLabel = when (wifiInfo.wifiStandard) {
+                        4 -> "Wi-Fi 4 (802.11n)"
+                        5 -> "Wi-Fi 5 (802.11ac)"
+                        6 -> "Wi-Fi 6 (802.11ax)"
+                        8 -> "Wi-Fi 7 (802.11be)"
+                        else -> null
+                    }
+                }
+            }
+
+            if (gatewayIp.isNullOrBlank()) {
+                val dhcpGateway = runCatching { wifiManager.dhcpInfo?.gateway ?: 0 }.getOrDefault(0)
+                if (dhcpGateway != 0) {
+                    gatewayIp = intToIp(dhcpGateway)
+                }
+            }
+        }
+
+        val signalPercent = rssiDbm?.let { rssiToPercent(it) } ?: if (isConnected) 70 else 0
+
+        return NetworkSnapshot(
+            isConnected = isConnected,
+            connectionKind = kind,
+            ssid = ssid,
+            bssid = bssid,
+            localIp = localIp,
+            gatewayIp = gatewayIp,
+            subnetMask = subnetMask,
+            dnsServers = dnsServers,
+            linkSpeedMbps = linkSpeedMbps,
+            frequencyMhz = frequencyMhz,
+            rssiDbm = rssiDbm,
+            signalPercent = signalPercent,
+            wifiStandardLabel = wifiStandardLabel,
+            publicIp = existingPublicIp,
+            ispName = existingIsp,
+            locationPermissionGranted = hasPerm,
+            isWifiSsidHiddenByPermission = ssidHidden
+        )
+    }
+
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    private fun readLegacyWifiInfo(): WifiInfo? {
+        return runCatching { wifiManager.connectionInfo }.getOrNull()
+    }
+
+    suspend fun fetchPublicIpInfo(): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        // Primary: ipwho.is returns IP + ISP cleanly without API keys
+        runCatching {
+            val request = Request.Builder()
+                .url("https://ipwho.is/")
+                .header("Accept", "application/json")
+                .build()
+            okHttpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    val json = JSONObject(body)
+                    if (json.optBoolean("success", false)) {
+                        val ip = json.optString("ip").takeIf { it.isNotBlank() }
+                        val conn = json.optJSONObject("connection")
+                        val isp = conn?.optString("isp")?.takeIf { it.isNotBlank() }
+                            ?: conn?.optString("org")?.takeIf { it.isNotBlank() }
+                        return@withContext ip to isp
+                    }
+                }
+            }
+        }
+
+        // Fallback: ipify
+        runCatching {
+            val request = Request.Builder()
+                .url("https://api.ipify.org?format=json")
+                .build()
+            okHttpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    val ip = JSONObject(body).optString("ip").takeIf { it.isNotBlank() }
+                    return@withContext ip to null
+                }
+            }
+        }
+
+        null to null
+    }
+
+    private fun rssiToPercent(rssi: Int): Int {
+        return when {
+            rssi <= -100 -> 0
+            rssi >= -45 -> 100
+            else -> (((rssi + 100) / 55.0) * 100.0).roundToInt().coerceIn(0, 100)
+        }
+    }
+
+    private fun prefixLengthToMask(prefixLength: Int): String {
+        if (prefixLength !in 0..32) return "255.255.255.0"
+        val mask = if (prefixLength == 0) 0 else (-1 shl (32 - prefixLength))
+        return listOf(
+            (mask ushr 24) and 0xFF,
+            (mask ushr 16) and 0xFF,
+            (mask ushr 8) and 0xFF,
+            mask and 0xFF
+        ).joinToString(".")
+    }
+
+    private fun intToIp(ip: Int): String {
+        return "${ip and 0xFF}.${(ip ushr 8) and 0xFF}.${(ip ushr 16) and 0xFF}.${(ip ushr 24) and 0xFF}"
+    }
+
+    private fun findFallbackIpv4(): String? {
+        return runCatching {
+            NetworkInterface.getNetworkInterfaces()?.toList()
+                ?.filter { it.isUp && !it.isLoopback }
+                ?.flatMap { it.inetAddresses.toList() }
+                ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+                ?.hostAddress
+        }.getOrNull()
+    }
+}

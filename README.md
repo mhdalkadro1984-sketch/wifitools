@@ -1,11 +1,18 @@
-<div align="center">
+# أدوات الشبكة - محمد القدرو
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**تصميم وتطوير:** محمد القدرو
 
-  <h1>Built with AI Studio</h2>
+تطبيق أندرويد أصلي (Kotlin + Jetpack Compose + Material 3) بواجهة عربية كاملة (RTL) لأدوات الشبكة والواي فاي.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## المزايا الرئيسية
+- **لوحة حالة الشبكة الحية:** اسم الشبكة (SSID)، قوة الإشارة (dBm)، سرعة الربط، القناة، التردد، IP المحلي، البوابة (الراوتر)، DNS، وIP العام مع مزود الخدمة.
+- **قياس سرعة الشبكة:** قياس حقيقي للتحميل والرفع والبينغ والتذبذب (Jitter) مع عداد دائري متحرك ورسم بياني لحظي وسجل محفوظ محلياً (Room).
+- **فاحص الأجهزة المتصلة بالراوتر:** مسح حقيقي للشبكة المحلية (`/24`) عبر ICMP وفحص المنافذ الشائعة، مع رادار متحرك وإمكانية تسمية الأجهزة وحفظها محلياً.
+- **إعدادات الراوتر بالعربية:** اكتشاف تلقائي لعنوان الراوتر + متصفح مدمج بواجهة تحكم عربية + دليل عربي شامل لـ 13 علامة تجارية (TP-Link، Huawei، ZTE، Tenda، D-Link، Xiaomi، Netgear، ASUS، MikroTik، Linksys، Mercusys، FiberHome، وراوترات شركات الاتصالات).
+- **أدوات فحص متقدمة:** Ping، فاحص المنافذ، تحليل DNS، وتشغيل عن بُعد (Wake-on-LAN).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## استخراج ملف APK عبر GitHub Actions
+1. ارفع المشروع إلى مستودع GitHub (أو استخدم زر مزامنة GitHub من AI Studio).
+2. انتقل إلى تبويب **Actions** في المستودع.
+3. سيبدأ سير العمل `Build Android APK` تلقائياً (أو اضغط `Run workflow`).
+4. بعد اكتمال البناء، حمّل حزمة APK الجاهزة من قسم **Artifacts** باسم `NetTools-Muhammad-AlKadro-APK`.

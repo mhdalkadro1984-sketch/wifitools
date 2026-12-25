@@ -1,0 +1,6 @@
+{
+  "name": "أدوات الشبكة - محمد القدرو",
+  "description": "تطبيق أندرويد شامل لأدوات الواي فاي وقياس سرعة الشبكة وفحص الأجهزة المتصلة وإعدادات الراوتر بواجهة عربية احترافية، تصميم محمد القدرو.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
