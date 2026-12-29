@@ -282,9 +282,9 @@ class MainViewModel(
         }
     }
 
-    fun addHiddenWifiNetwork(ssid: String, password: String, security: String) {
+    fun addHiddenWifiNetwork(ssid: String, password: String, security: String, isHidden: Boolean = true) {
         viewModelScope.launch(Dispatchers.IO) {
-            val message = container.wifiScanner.suggestNetwork(ssid, password, security)
+            val message = container.wifiScanner.suggestNetwork(ssid, password, security, isHidden)
             _wifiScan.update { it.copy(message = message) }
         }
     }
