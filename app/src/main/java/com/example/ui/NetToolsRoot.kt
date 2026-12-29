@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -20,11 +21,13 @@ import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -58,6 +61,7 @@ import com.example.ui.screens.RouterWebContext
 import com.example.ui.screens.RouterWebViewScreen
 import com.example.ui.screens.SpeedTestScreen
 import com.example.ui.screens.ToolsScreen
+import com.example.ui.screens.WifiScreen
 import com.example.ui.theme.NetToolsTheme
 import kotlinx.coroutines.launch
 
@@ -71,7 +75,8 @@ enum class AppTab(
     SPEED("speed", "السرعة", Icons.Rounded.Speed, Icons.Outlined.Speed),
     DEVICES("devices", "الأجهزة", Icons.Rounded.Devices, Icons.Outlined.Devices),
     ROUTER("router", "الراوتر", Icons.Rounded.Router, Icons.Outlined.Router),
-    TOOLS("tools", "الأدوات", Icons.Rounded.Build, Icons.Outlined.Build)
+    TOOLS("tools", "الأدوات", Icons.Rounded.Build, Icons.Outlined.Build),
+    WIFI("wifi", "Wi-Fi", Icons.Rounded.Wifi, Icons.Outlined.Wifi)
 }
 
 @Composable
@@ -84,6 +89,8 @@ fun NetToolsRoot(viewModel: MainViewModel) {
     val speedState by viewModel.speedTest.collectAsStateWithLifecycle()
     val speedHistory by viewModel.speedHistory.collectAsStateWithLifecycle()
     val scanState by viewModel.scanState.collectAsStateWithLifecycle()
+    val wifiScan by viewModel.wifiScan.collectAsStateWithLifecycle()
+    val wifiScanBusy by viewModel.wifiScanBusy.collectAsStateWithLifecycle()
     val savedRouters by viewModel.savedRouters.collectAsStateWithLifecycle()
     val completedGuides by viewModel.completedGuideIds.collectAsStateWithLifecycle()
     val routerProbe by viewModel.routerProbe.collectAsStateWithLifecycle()
@@ -189,12 +196,14 @@ fun NetToolsRoot(viewModel: MainViewModel) {
                                         onRefresh = { viewModel.refreshNetwork(fetchPublicIp = true) },
                                         onToggleSignalMonitor = { viewModel.toggleLiveSignalMonitor() },
                                         onRequestLocationPermission = {
-                                            permissionLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                                )
+                                            val permissions = mutableListOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
                                             )
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                permissions += Manifest.permission.NEARBY_WIFI_DEVICES
+                                            }
+                                            permissionLauncher.launch(permissions.toTypedArray())
                                         },
                                         onCopyText = copyToClipboard,
                                         onOpenSpeedTab = { currentTab = AppTab.SPEED },
@@ -207,6 +216,25 @@ fun NetToolsRoot(viewModel: MainViewModel) {
                                             )
                                         },
                                         onOpenToolsTab = { currentTab = AppTab.TOOLS }
+                                    )
+
+                                    AppTab.WIFI -> WifiScreen(
+                                        state = wifiScan,
+                                        isScanning = wifiScanBusy,
+                                        onScan = { viewModel.scanWifiNetworks() },
+                                        onRequestPermission = {
+                                            val permissions = mutableListOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                permissions += Manifest.permission.NEARBY_WIFI_DEVICES
+                                            }
+                                            permissionLauncher.launch(permissions.toTypedArray())
+                                        },
+                                        onAddHiddenNetwork = { ssid, password, security ->
+                                            viewModel.addHiddenWifiNetwork(ssid, password, security)
+                                        }
                                     )
 
                                     AppTab.SPEED -> SpeedTestScreen(
