@@ -70,7 +70,14 @@ class NetworkInfoProvider(
         val subnetMask = ipv4Link?.prefixLength?.let { prefixLengthToMask(it) }
 
         val gatewayFromRoute = linkProperties?.routes
-            ?.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+            ?.firstOrNull { route ->
+                val gateway = route.gateway
+                route.isDefaultRoute &&
+                    gateway is Inet4Address &&
+                    !gateway.isAnyLocalAddress &&
+                    !gateway.isLoopbackAddress &&
+                    !gateway.isMulticastAddress
+            }
             ?.gateway?.hostAddress
 
         val dnsServers = linkProperties?.dnsServers
@@ -128,11 +135,12 @@ class NetworkInfoProvider(
                 }
             }
 
-            if (gatewayIp.isNullOrBlank()) {
+            if (gatewayIp.isNullOrBlank() || gatewayIp == "0.0.0.0") {
                 val dhcpGateway = runCatching { wifiManager.dhcpInfo?.gateway ?: 0 }.getOrDefault(0)
-                if (dhcpGateway != 0) {
-                    gatewayIp = intToIp(dhcpGateway)
-                }
+                gatewayIp = dhcpGateway
+                    .takeIf { it != 0 }
+                    ?.let(::intToIp)
+                    ?.takeIf { it != "0.0.0.0" }
             }
         }
 
