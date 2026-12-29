@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.data.network.NearbyWifiNetwork
 import com.example.data.network.WifiScanSnapshot
@@ -35,9 +38,12 @@ fun WifiScreen(
     isScanning: Boolean,
     onScan: () -> Unit,
     onRequestPermission: () -> Unit,
-    onAddHiddenNetwork: (String, String, String) -> Unit
+    onAddHiddenNetwork: (String, String, String) -> Unit,
+    onSuggestConnection: (String, String, String, Boolean) -> Unit
 ) {
     var showHidden by remember { mutableStateOf(false) }
+    var selectedNetwork by remember { mutableStateOf<NearbyWifiNetwork?>(null) }
+    var connectionPassword by remember { mutableStateOf("") }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -66,7 +72,13 @@ fun WifiScreen(
             Text("${state.networks.size} شبكة", color = MaterialTheme.colorScheme.primary)
         }
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.networks, key = { it.bssid ?: it.ssid }) { network -> WifiNetworkCard(network) }
+            items(state.networks, key = { it.bssid ?: it.ssid }) { network ->
+                WifiNetworkCard(network, onConnect = {
+                    val mode = network.suggestionSecurity
+                    if (mode == "OPEN") onSuggestConnection(network.ssid, "", mode, false)
+                    else if (mode != null) selectedNetwork = network
+                })
+            }
             if (state.networks.isEmpty()) item {
                 Text("لا توجد نتائج متاحة حالياً. تأكد من تشغيل Wi-Fi ومنح إذن الموقع وتفعيل خدمات الموقع إذا طلب النظام ذلك.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(12.dp))
@@ -76,11 +88,44 @@ fun WifiScreen(
             Text(if (showHidden) "إخفاء إضافة شبكة" else "إضافة شبكة مخفية يدوياً")
         }
         if (showHidden) HiddenWifiForm(onAddHiddenNetwork)
+        selectedNetwork?.let { network ->
+            AlertDialog(
+                onDismissRequest = { selectedNetwork = null; connectionPassword = "" },
+                title = { Text("اقتراح الاتصال بالشبكة") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("الشبكة: \${network.ssid}")
+                        Text("الحماية: \${network.security}")
+                        OutlinedTextField(
+                            value = connectionPassword,
+                            onValueChange = { connectionPassword = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("كلمة المرور") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = connectionPassword.length in 8..63,
+                        onClick = {
+                            onSuggestConnection(network.ssid, connectionPassword, network.suggestionSecurity ?: "WPA2", false)
+                            selectedNetwork = null
+                            connectionPassword = ""
+                        }
+                    ) { Text("إرسال إلى Android") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedNetwork = null; connectionPassword = "" }) { Text("إلغاء") }
+                }
+            )
+        }
     }
 }
 
 @Composable
-private fun WifiNetworkCard(network: NearbyWifiNetwork) {
+private fun WifiNetworkCard(network: NearbyWifiNetwork, onConnect: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -89,7 +134,10 @@ private fun WifiNetworkCard(network: NearbyWifiNetwork) {
             }
             Text("النطاق: ${network.band}   •   القناة: ${network.channel?.toString() ?: "غير محددة"}")
             Text("الحماية: ${network.security}")
-            Text("BSSID: ${network.bssid ?: "غير متاح"}", style = MaterialTheme.typography.bodySmall)
+            Text("BSSID: \${network.bssid ?: "غير متاح"}", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onConnect, enabled = network.suggestionSecurity != null, modifier = Modifier.fillMaxWidth()) {
+                Text(if (network.suggestionSecurity == null) "طريقة الاتصال غير مدعومة هنا" else "اقتراح الاتصال")
+            }
         }
     }
 }
@@ -113,8 +161,18 @@ private fun HiddenWifiForm(onAdd: (String, String, String) -> Unit) {
                     }
                 }
             }
-            if (security != "OPEN") OutlinedTextField(value = password, onValueChange = { password = it }, modifier = Modifier.fillMaxWidth(), label = { Text("كلمة المرور") }, singleLine = true)
-            Button(onClick = { onAdd(ssid, password, security) }, enabled = ssid.isNotBlank() && (security == "OPEN" || password.length >= 8), modifier = Modifier.fillMaxWidth()) {
+            if (security != "OPEN") OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("كلمة المرور") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+            Button(onClick = {
+                onAdd(ssid, password, security)
+                password = ""
+            }, enabled = ssid.isNotBlank() && (security == "OPEN" || password.length in 8..63), modifier = Modifier.fillMaxWidth()) {
                 Text("إرسال اقتراح الاتصال إلى Android")
             }
             Text("لن يتصل التطبيق بالشبكة بصمت؛ Android يدير الموافقة والاتصال. كلمة المرور لا تُحفظ داخل التطبيق.",
