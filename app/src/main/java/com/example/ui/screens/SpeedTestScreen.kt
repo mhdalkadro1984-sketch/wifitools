@@ -193,6 +193,12 @@ fun SpeedTestScreen(
                             )
                         }
 
+                        Text(
+                            text = "زمن الاستجابة محسوب عبر طلب HTTPS إلى خادم الاختبار، وليس عبر ICMP التقليدي.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
                         if (state.jitterMs > 0) {
                             Spacer(Modifier.height(6.dp))
                             Text(
