@@ -94,8 +94,8 @@ fun WifiScreen(
                 title = { Text("اقتراح الاتصال بالشبكة") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("الشبكة: \${network.ssid}")
-                        Text("الحماية: \${network.security}")
+                        Text("الشبكة: ${network.ssid}")
+                        Text("الحماية: ${network.security}")
                         OutlinedTextField(
                             value = connectionPassword,
                             onValueChange = { connectionPassword = it },
@@ -134,7 +134,7 @@ private fun WifiNetworkCard(network: NearbyWifiNetwork, onConnect: () -> Unit) {
             }
             Text("النطاق: ${network.band}   •   القناة: ${network.channel?.toString() ?: "غير محددة"}")
             Text("الحماية: ${network.security}")
-            Text("BSSID: \${network.bssid ?: "غير متاح"}", style = MaterialTheme.typography.bodySmall)
+            Text("BSSID: ${network.bssid ?: "غير متاح"}", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = onConnect, enabled = network.suggestionSecurity != null, modifier = Modifier.fillMaxWidth()) {
                 Text(if (network.suggestionSecurity == null) "طريقة الاتصال غير مدعومة هنا" else "اقتراح الاتصال")
             }
