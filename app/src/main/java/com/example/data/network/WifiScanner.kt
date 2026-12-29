@@ -91,6 +91,7 @@ class WifiScanner(private val context: Context) {
         }
         var receiverRegistered = false
         var accepted = false
+        var resultsUpdated: Boolean? = null
         try {
             val filter = IntentFilter(scanAction)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -101,7 +102,7 @@ class WifiScanner(private val context: Context) {
             receiverRegistered = true
             accepted = runCatching { wifiManager.startScan() }.getOrDefault(false)
             if (accepted) {
-                withTimeoutOrNull(12_000L) { completion.await() }
+                resultsUpdated = withTimeoutOrNull(12_000L) { completion.await() }
             }
         } catch (_: SecurityException) {
             return WifiScanSnapshot(message = "رفض Android طلب فحص الشبكات. راجع الأذونات الممنوحة.")
@@ -125,10 +126,11 @@ class WifiScanner(private val context: Context) {
             (SystemClock.elapsedRealtimeNanos() / 1_000_000L - latestScanUs / 1_000L).coerceAtLeast(0L)
         } else null
         val actualScanTime = ageMs?.let { System.currentTimeMillis() - it } ?: 0L
-        val message = when {
-            accepted && networks.isNotEmpty() -> "اكتمل طلب الفحص. وقت النتائج محسوب من طابعها الزمني الذي وفره النظام."
-            accepted -> "لم تصل نتائج جديدة خلال المهلة؛ قد تكون قيود Android قد منعت الفحص. النتائج المعروضة هي ما أتاحه النظام."
-            else -> "لم يقبل النظام بدء فحص جديد؛ النتائج المعروضة قد تكون مخزنة مؤقتاً."
+        val message = when (resultsUpdated) {
+            true -> "اكتمل الفحص وأبلغ Android عن تحديث النتائج."
+            false -> "وصل إشعار الفحص لكن Android لم يحدّث النتائج؛ قد تكون المعروضة قديمة."
+            null -> if (accepted) "لم يصل إشعار اكتمال الفحص خلال المهلة؛ النتائج المعروضة قد تكون مخزنة مؤقتاً."
+                else "لم يقبل النظام بدء فحص جديد؛ النتائج المعروضة قد تكون مخزنة مؤقتاً."
         }
         return WifiScanSnapshot(
             networks = networks,
