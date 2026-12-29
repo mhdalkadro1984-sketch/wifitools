@@ -476,6 +476,30 @@ object RouterCatalog {
             )
         ),
         RouterBrand(
+            id = "moto-link",
+            name = "MOTO-LINK",
+            nameAr = "موتو لينك",
+            defaultIps = emptyList(),
+            defaultUsernames = emptyList(),
+            defaultPasswords = emptyList(),
+            badgeColorHex = 0xFF20BFA9,
+            descriptionAr = "راوتر 4G/3G Triple Smart Wireless-N Router، الموديل ML001. لم يتم تأكيد عنوان إدارة أو بيانات دخول افتراضية لهذا الطراز.",
+            guides = listOf(
+                RouterGuideStep(
+                    id = "login",
+                    titleAr = "فتح إعدادات MOTO-LINK ML001",
+                    summaryAr = "استخدم عنوان البوابة الفعلي للشبكة بدلاً من افتراض عنوان شائع.",
+                    stepsAr = listOf(
+                        "اتصل بشبكة Wi-Fi الصادرة من راوتر MOTO-LINK ML001.",
+                        "استخدم عنوان البوابة الذي يعرضه التطبيق بعد تصحيحه، أو عنوان Router / Gateway الظاهر في تفاصيل شبكة Wi-Fi على الهاتف.",
+                        "إذا لم يظهر عنوان البوابة، تحقق من عنوان الإدارة المطبوع على ملصق الجهاز أو دليل ML001.",
+                        "أدخل اسم المستخدم وكلمة المرور المطبوعين على ملصق الراوتر أو اللذين سبق أن ضبطتهما."
+                    ),
+                    tipAr = "لم نضع عنوان IP أو اسم مستخدم أو كلمة مرور افتراضية غير مؤكدة لهذا الموديل."
+                )
+            )
+        ),
+        RouterBrand(
             id = "isp",
             name = "ISP Routers",
             nameAr = "راوترات شركات الاتصالات",
