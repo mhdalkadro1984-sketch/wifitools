@@ -7,6 +7,7 @@ import com.example.data.network.LanScanner
 import com.example.data.network.NetworkDiagnostics
 import com.example.data.network.NetworkInfoProvider
 import com.example.data.network.SpeedTestEngine
+import com.example.data.network.WifiScanner
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -23,6 +24,7 @@ class AppContainer(application: Application) {
     val networkInfoProvider: NetworkInfoProvider = NetworkInfoProvider(application, okHttpClient)
     val speedTestEngine: SpeedTestEngine = SpeedTestEngine(okHttpClient)
     val lanScanner: LanScanner = LanScanner()
+    val wifiScanner: WifiScanner = WifiScanner(application)
     val diagnostics: NetworkDiagnostics = NetworkDiagnostics()
 }
 
