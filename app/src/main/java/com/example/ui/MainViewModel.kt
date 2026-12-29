@@ -15,6 +15,7 @@ import com.example.data.model.PortScanState
 import com.example.data.model.SpeedTestPhase
 import com.example.data.model.SpeedTestState
 import com.example.data.model.WolState
+import com.example.data.network.WifiScanSnapshot
 import com.example.data.router.RouterProbeResult
 import com.example.data.router.RouterProber
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,10 @@ class MainViewModel(
     val speedTest: StateFlow<SpeedTestState> = _speedTest.asStateFlow()
 
     private val _scanState = MutableStateFlow(DeviceScanState())
+    private val _wifiScan = MutableStateFlow(WifiScanSnapshot())
+    val wifiScan: StateFlow<WifiScanSnapshot> = _wifiScan.asStateFlow()
+    private val _wifiScanBusy = MutableStateFlow(false)
+    val wifiScanBusy: StateFlow<Boolean> = _wifiScanBusy.asStateFlow()
     val scanState: StateFlow<DeviceScanState> = _scanState.asStateFlow()
 
     private val _pingState = MutableStateFlow(PingState())
@@ -262,6 +267,26 @@ class MainViewModel(
 
     fun clearSpeedHistory() {
         viewModelScope.launch { container.repository.clearSpeedHistory() }
+    }
+
+    fun scanWifiNetworks() {
+        if (_wifiScanBusy.value) return
+        viewModelScope.launch {
+            _wifiScanBusy.value = true
+            try {
+                val result = withContext(Dispatchers.IO) { container.wifiScanner.scan() }
+                _wifiScan.value = result
+            } finally {
+                _wifiScanBusy.value = false
+            }
+        }
+    }
+
+    fun addHiddenWifiNetwork(ssid: String, password: String, security: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val message = container.wifiScanner.suggestNetwork(ssid, password, security)
+            _wifiScan.update { it.copy(message = message) }
+        }
     }
 
     fun startDeviceScan() {
