@@ -1,4 +1,4 @@
-# Keep the modernization branch buildable on every change.
+# Rebuild after the speed-test metric clarification.
 name: Build Android APK
 
 on:
