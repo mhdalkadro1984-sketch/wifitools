@@ -1,4 +1,4 @@
-# Rebuild after the speed-test metric clarification.
+# Validate Wi-Fi behavior and build the Android debug APK.
 name: Build Android APK
 
 on:
@@ -41,6 +41,9 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      - name: Run Wi-Fi model unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
