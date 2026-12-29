@@ -1,3 +1,4 @@
+# Keep the modernization branch buildable on every change.
 name: Build Android APK
 
 on:
