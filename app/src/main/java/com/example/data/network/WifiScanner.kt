@@ -34,13 +34,16 @@ data class NearbyWifiNetwork(
         capabilities.contains("WPA2", true) -> "WPA2"
         capabilities.contains("WPA", true) -> "WPA"
         capabilities.contains("WEP", true) -> "WEP"
-        else -> "مفتوحة / غير معلومة"
+        capabilities.contains("EAP", true) -> "مؤسسية (EAP)"
+        capabilities.contains("OWE", true) -> "Enhanced Open (OWE)"
+        else -> "مفتوحة"
     }
     val suggestionSecurity: String? get() = when {
         capabilities.contains("SAE", true) -> "WPA3"
         capabilities.contains("PSK", true) && capabilities.contains("WPA", true) -> "WPA2"
-        capabilities.isBlank() -> "OPEN"
-        else -> null
+        capabilities.contains("WPA", true) || capabilities.contains("WEP", true) ||
+            capabilities.contains("EAP", true) || capabilities.contains("OWE", true) -> null
+        else -> "OPEN"
     }
 }
 
