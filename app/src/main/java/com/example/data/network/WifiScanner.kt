@@ -45,8 +45,9 @@ data class NearbyWifiNetwork(
         else -> "مفتوحة"
     }
     val suggestionSecurity: String? get() = when {
+        ssid == "شبكة مخفية" -> null
         capabilities.contains("SAE", true) -> "WPA3"
-        capabilities.contains("PSK", true) && capabilities.contains("WPA", true) -> "WPA2"
+        capabilities.contains("WPA2", true) && capabilities.contains("PSK", true) -> "WPA2"
         capabilities.contains("WPA", true) || capabilities.contains("WEP", true) ||
             capabilities.contains("EAP", true) || capabilities.contains("OWE", true) -> null
         else -> "OPEN"
@@ -112,8 +113,8 @@ class WifiScanner(private val context: Context) {
 
         val results = runCatching { wifiManager.scanResults }.getOrDefault(emptyList())
         val networks = results.mapNotNull { result ->
-            val name = result.SSID?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
-            if (name == null) null else NearbyWifiNetwork(
+            val name = result.SSID?.takeIf { it.isNotBlank() && it != "<unknown ssid>" } ?: "شبكة مخفية"
+            NearbyWifiNetwork(
                 ssid = name,
                 bssid = result.BSSID,
                 rssi = result.level,
