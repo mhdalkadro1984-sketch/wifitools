@@ -2,19 +2,25 @@ package com.example.data.network
 
 import com.example.data.model.SpeedTestPhase
 import com.example.data.model.SpeedTestState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
 import java.io.IOException
+import kotlin.coroutines.resume
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -35,7 +41,7 @@ class SpeedTestEngine(
                     .url("https://speed.cloudflare.com/__down?bytes=0")
                     .header("Cache-Control", "no-store")
                     .build()
-                okHttpClient.newCall(warmupReq).execute().use { it.body?.close() }
+                okHttpClient.newCall(warmupReq).awaitResponse().use { it.body?.close() }
             }
 
             // 2. Measure Ping & Jitter over 5 requests
@@ -47,7 +53,7 @@ class SpeedTestEngine(
                     .url("https://speed.cloudflare.com/__down?bytes=0&_=${System.currentTimeMillis()}_$i")
                     .header("Cache-Control", "no-store")
                     .build()
-                okHttpClient.newCall(req).execute().use { response ->
+                okHttpClient.newCall(req).awaitResponse().use { response ->
                     if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
                     response.body?.close()
                 }
@@ -89,7 +95,7 @@ class SpeedTestEngine(
                     .header("Cache-Control", "no-store")
                     .build()
 
-                okHttpClient.newCall(req).execute().use { response ->
+                okHttpClient.newCall(req).awaitResponse().use { response ->
                     if (!response.isSuccessful) throw IOException("Download HTTP ${response.code}")
                     val stream = response.body?.byteStream() ?: throw IOException("Empty body")
                     val buffer = ByteArray(32 * 1024)
@@ -167,7 +173,7 @@ class SpeedTestEngine(
                     .build()
 
                 try {
-                    okHttpClient.newCall(req).execute().use { response ->
+                    okHttpClient.newCall(req).awaitResponse().use { response ->
                         if (!response.isSuccessful) throw IOException("Upload HTTP ${response.code}")
                         response.body?.close()
                     }
@@ -199,7 +205,14 @@ class SpeedTestEngine(
                 )
             }
 
-            val uploadRes = runCatching { uploadJob.await() }
+            val uploadRes = try {
+                uploadJob.await()
+                Result.success(Unit)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
             val elapsedSec = max((System.currentTimeMillis() - uploadStartMs) / 1000.0, 0.05)
             val finalUploadMbps = (uploadedBytes.get() * 8.0) / (elapsedSec * 1_000_000.0)
             if (uploadRes.isFailure && uploadedBytes.get() < 64_000L) {
@@ -218,6 +231,8 @@ class SpeedTestEngine(
                     samples = (samples + finalUploadMbps.toFloat()).takeLast(32)
                 )
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             send(
                 SpeedTestState(
@@ -228,6 +243,19 @@ class SpeedTestEngine(
             )
         }
     }.flowOn(Dispatchers.IO)
+
+    private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, error: IOException) {
+                if (continuation.isActive) continuation.resumeWith(Result.failure(error))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (continuation.isActive) continuation.resume(response) else response.close()
+            }
+        })
+    }
 
     private fun computeJitter(rtts: List<Double>): Double {
         if (rtts.size < 2) return 0.0
