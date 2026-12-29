@@ -43,7 +43,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Wi-Fi model unit tests
-        run: ./gradlew testDebugUnitTest --tests com.example.data.network.WifiNetworkModelTest --no-daemon
+        run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
