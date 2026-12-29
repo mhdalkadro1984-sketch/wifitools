@@ -36,12 +36,16 @@ class SpeedTestEngine(
 
         try {
             // 1. Warm up TCP/TLS handshake once (discarded from ping average)
-            runCatching {
+            try {
                 val warmupReq = Request.Builder()
                     .url("https://speed.cloudflare.com/__down?bytes=0")
                     .header("Cache-Control", "no-store")
                     .build()
                 okHttpClient.newCall(warmupReq).awaitResponse().use { it.body?.close() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Warm-up is optional; a failed warm-up must not abort the measurement.
             }
 
             // 2. Measure Ping & Jitter over 5 requests
