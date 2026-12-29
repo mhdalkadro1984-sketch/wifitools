@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -17,10 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,22 +94,22 @@ private fun WifiNetworkCard(network: NearbyWifiNetwork) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HiddenWifiForm(onAdd: (String, String, String) -> Unit) {
     var ssid by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var security by remember { mutableStateOf("WPA2") }
-    var expanded by remember { mutableStateOf(false) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("بيانات الشبكة المخفية", fontWeight = FontWeight.Bold)
             OutlinedTextField(value = ssid, onValueChange = { ssid = it }, modifier = Modifier.fillMaxWidth(), label = { Text("اسم الشبكة (SSID)") }, singleLine = true)
-            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-                OutlinedTextField(value = security, onValueChange = {}, readOnly = true, modifier = Modifier.menuAnchor().fillMaxWidth(), label = { Text("نوع الحماية") })
-                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    listOf("WPA2", "WPA3", "OPEN").forEach { option ->
-                        DropdownMenuItem(text = { Text(if (option == "OPEN") "مفتوحة" else option) }, onClick = { security = option; expanded = false })
+            Text("نوع الحماية")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("WPA2", "WPA3", "OPEN").forEach { option ->
+                    if (security == option) {
+                        Button(onClick = { security = option }) { Text(if (option == "OPEN") "مفتوحة" else option) }
+                    } else {
+                        OutlinedButton(onClick = { security = option }) { Text(if (option == "OPEN") "مفتوحة" else option) }
                     }
                 }
             }
