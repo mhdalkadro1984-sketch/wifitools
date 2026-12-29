@@ -78,15 +78,20 @@ class WifiScanner(private val context: Context) {
         )
     }
 
-    fun suggestNetwork(ssid: String, password: String, security: String): String {
+    fun suggestNetwork(ssid: String, password: String, security: String, isHidden: Boolean = true): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "إضافة الشبكات بهذه الطريقة تتطلب Android 10 أو أحدث."
         val cleanSsid = ssid.trim()
         if (cleanSsid.isEmpty()) return "أدخل اسم الشبكة."
-        if (security != "OPEN" && password.length < 8) return "كلمة مرور WPA تتطلب 8 أحرف على الأقل."
+        if (security !in setOf("OPEN", "WPA2", "WPA3")) {
+            return "نوع الحماية غير مدعوم. لا يمكن إضافة WEP أو نوع غير معروف بأمان."
+        }
+        if (security != "OPEN" && password.length !in 8..63) {
+            return "كلمة مرور WPA2/WPA3 يجب أن تتراوح بين 8 و63 حرفاً."
+        }
         return try {
-            val builder = WifiNetworkSuggestion.Builder().setSsid(cleanSsid).setIsHiddenSsid(true)
+            val builder = WifiNetworkSuggestion.Builder().setSsid(cleanSsid).setIsHiddenSsid(isHidden)
             if (security == "WPA2") builder.setWpa2Passphrase(password)
-            else if (security == "WPA3" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setWpa3Passphrase(password)
+            else if (security == "WPA3") builder.setWpa3Passphrase(password)
             val status = wifiManager.addNetworkSuggestions(listOf(builder.build()))
             when (status) {
                 WifiManager.STATUS_NETWORK_SUGGESTIONS_SUCCESS ->
