@@ -233,7 +233,10 @@ fun NetToolsRoot(viewModel: MainViewModel) {
                                             permissionLauncher.launch(permissions.toTypedArray())
                                         },
                                         onAddHiddenNetwork = { ssid, password, security ->
-                                            viewModel.addHiddenWifiNetwork(ssid, password, security)
+                                            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden = true)
+                                        },
+                                        onSuggestConnection = { ssid, password, security, isHidden ->
+                                            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden)
                                         }
                                     )
 
