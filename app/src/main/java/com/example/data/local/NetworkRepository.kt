@@ -24,6 +24,9 @@ class NetworkRepository(
     val speedHistory: Flow<List<SpeedTestRecord>> = database.speedTestDao().observeHistory()
     val deviceAliases: Flow<List<DeviceAliasEntity>> = database.deviceAliasDao().observeAliases()
     val savedRouters: Flow<List<SavedRouterEntity>> = database.savedRouterDao().observeSavedRouters()
+    val trustedDeviceIps: Flow<Set<String>> = context.appDataStore.data.map { prefs ->
+        prefs[trustedDeviceIpsKey] ?: emptySet()
+    }
 
     val themeMode: Flow<AppThemeMode> = context.appDataStore.data.map { prefs ->
         val raw = prefs[themeKey] ?: AppThemeMode.DARK.name
