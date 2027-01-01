@@ -66,6 +66,15 @@ class NetworkRepository(
         database.speedTestDao().clearAll()
     }
 
+    suspend fun setDeviceTrusted(ip: String, trusted: Boolean) {
+        val cleanIp = ip.trim()
+        if (cleanIp.isEmpty()) return
+        context.appDataStore.edit { prefs ->
+            val current = prefs[trustedDeviceIpsKey] ?: emptySet()
+            prefs[trustedDeviceIpsKey] = if (trusted) current + cleanIp else current - cleanIp
+        }
+    }
+
     suspend fun saveDeviceAlias(ip: String, alias: String) {
         val clean = alias.trim()
         if (clean.isEmpty()) {
