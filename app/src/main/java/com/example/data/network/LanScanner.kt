@@ -103,6 +103,20 @@ class LanScanner {
             resultChannel.close()
             consumerJob.join()
         }
+
+        // Best-effort only: Android may hide or omit neighbor-cache entries on newer releases.
+        val arpByIp = readArpTable()
+        val enriched = synchronized(foundLock) {
+            found.map { device -> device.copy(macAddress = arpByIp[device.ip]) }
+        }
+        send(DeviceScanState(
+            isScanning = false,
+            scannedCount = hostCount,
+            totalCount = hostCount,
+            subnetPrefix = prefixLabel,
+            devices = enriched,
+            lastScanTimeMillis = System.currentTimeMillis()
+        ))
     }.flowOn(Dispatchers.IO)
 
     private fun probeHost(ip: String, isGateway: Boolean, isSelf: Boolean, alias: String?): DiscoveredDevice? {
@@ -135,6 +149,12 @@ class LanScanner {
             isGateway = isGateway, isSelf = false)
     }
 
+    private fun readArpTable(): Map<String, String> = runCatching {
+        java.io.File("/proc/net/arp").useLines { lines ->
+            parseArpTable(lines)
+        }
+    }.getOrDefault(emptyMap())
+
     private fun isTcpPortOpen(ip: String, port: Int, timeoutMs: Int): Boolean = runCatching {
         Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs); true }
     }.getOrDefault(false)
@@ -153,6 +173,19 @@ class LanScanner {
     }
 
     internal companion object {
+        internal fun parseArpTable(lines: Sequence<String>): Map<String, String> {
+            val macPattern = Regex("(?i)^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")
+            return lines.drop(1).mapNotNull { line ->
+                val columns = line.trim().split(Regex("\\s+"))
+                if (columns.size < 4 || columns[2] == "0x0") return@mapNotNull null
+                val ip = columns[0]
+                val mac = columns[3].lowercase()
+                if (ipv4ToLong(ip) == null || !macPattern.matches(mac) || mac == "00:00:00:00:00:00") {
+                    null
+                } else ip to mac
+            }.toMap()
+        }
+
         internal fun ipv4ToLong(value: String): Long? {
             val parts = value.split('.')
             if (parts.size != 4) return null
