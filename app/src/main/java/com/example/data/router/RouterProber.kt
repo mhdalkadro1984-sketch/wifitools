@@ -78,7 +78,9 @@ object RouterProber {
                 val conn = (URL(preferredUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 1500
                     readTimeout = 1800
-                    instanceFollowRedirects = true
+                    // Never follow a router-controlled redirect to an external host.
+                    // The initial probe is restricted to a private IPv4 address.
+                    instanceFollowRedirects = false
                     requestMethod = "GET"
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) NetToolsMK")
                 }
