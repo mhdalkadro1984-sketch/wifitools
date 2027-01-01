@@ -18,7 +18,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.Inet4Address
-import java.net.NetworkInterface
 import kotlin.math.roundToInt
 
 class NetworkInfoProvider(
@@ -66,7 +65,7 @@ class NetworkInfoProvider(
         }
 
         val ipv4Link = linkProperties?.linkAddresses?.firstOrNull { it.address is Inet4Address }
-        val localIp = ipv4Link?.address?.hostAddress ?: findFallbackIpv4()
+        val localIp = ipv4Link?.address?.hostAddress
         val subnetMask = ipv4Link?.prefixLength?.let { prefixLengthToMask(it) }
 
         val gatewayFromRoute = linkProperties?.routes
@@ -144,7 +143,7 @@ class NetworkInfoProvider(
             }
         }
 
-        val signalPercent = rssiDbm?.let { rssiToPercent(it) } ?: if (isConnected) 70 else 0
+        val signalPercent = rssiDbm?.let(::rssiToPercent) ?: 0
 
         return NetworkSnapshot(
             isConnected = isConnected,
@@ -235,13 +234,4 @@ class NetworkInfoProvider(
         return "${ip and 0xFF}.${(ip ushr 8) and 0xFF}.${(ip ushr 16) and 0xFF}.${(ip ushr 24) and 0xFF}"
     }
 
-    private fun findFallbackIpv4(): String? {
-        return runCatching {
-            NetworkInterface.getNetworkInterfaces()?.toList()
-                ?.filter { it.isUp && !it.isLoopback }
-                ?.flatMap { it.inetAddresses.toList() }
-                ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-                ?.hostAddress
-        }.getOrNull()
-    }
 }
