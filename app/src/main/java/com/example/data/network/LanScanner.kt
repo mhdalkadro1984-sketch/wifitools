@@ -47,6 +47,10 @@ class LanScanner {
 
         val network = local and mask
         val broadcast = network or (0xFFFF_FFFFL xor mask)
+        if (local <= network || local >= broadcast) {
+            send(DeviceScanState(isScanning = false, errorMessage = "عنوان الهاتف ليس عنوان مضيف صالحاً ضمن قناع الشبكة المحدد."))
+            return@channelFlow
+        }
         val hostCount = (broadcast - network - 1L).toInt()
         if (hostCount !in 1..1022) {
             send(DeviceScanState(isScanning = false, errorMessage = "عدد عناوين الشبكة كبير جداً للفحص ضمن حدود الأداء الآمن."))
@@ -144,7 +148,6 @@ class LanScanner {
             554 in openPorts || h.contains("cam") || h.contains("nvr") || h.contains("dvr") || h.contains("iot") || h.contains("esp") -> DeviceCategory.CAMERA_IOT
             h.contains("tv") || h.contains("roku") || h.contains("appletv") || h.contains("chromecast") || h.contains("lgwebos") -> DeviceCategory.TV_MEDIA
             445 in openPorts || 22 in openPorts || h.contains("desktop") || h.contains("laptop") || h.contains("macbook") || h.contains("pc") -> DeviceCategory.COMPUTER
-            53 in openPorts || (80 in openPorts && 443 in openPorts) -> DeviceCategory.ROUTER
             else -> DeviceCategory.UNKNOWN
         }
     }
