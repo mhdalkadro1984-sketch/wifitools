@@ -160,9 +160,12 @@ class MainViewModel(
                 samples.add(sigPct.toFloat())
                 if (samples.size > 28) samples.removeAt(0)
 
-                val score = computeConnectionScore(snap.isConnected, sigPct, snap.linkSpeedMbps, gwRttMs)
+                val score = if (snap.rssiDbm == null) 0 else {
+                    computeConnectionScore(snap.isConnected, sigPct, snap.linkSpeedMbps, gwRttMs)
+                }
                 val grade = when {
                     !snap.isConnected -> "غير متصل"
+                    snap.rssiDbm == null -> "بيانات الإشارة غير متاحة"
                     score >= 82 -> "ممتاز"
                     score >= 65 -> "جيد جداً"
                     score >= 45 -> "متوسط"
