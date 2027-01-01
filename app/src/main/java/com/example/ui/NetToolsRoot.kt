@@ -310,6 +310,8 @@ fun NetToolsRoot(viewModel: MainViewModel) {
 
                                     AppTab.DEVICES -> DevicesScreen(
                                         state = scanState,
+                                        trustedDeviceIps = trustedDeviceIps,
+                                        onToggleTrustedDevice = { ip, trusted -> viewModel.setDeviceTrusted(ip, trusted) },
                                         subnetLabel = network.localIp?.let { "الشبكة الحالية: ${it.substringBeforeLast('.')}.0/24" },
                                         onStartScan = { viewModel.startDeviceScan() },
                                         onStopScan = { viewModel.stopDeviceScan() },
