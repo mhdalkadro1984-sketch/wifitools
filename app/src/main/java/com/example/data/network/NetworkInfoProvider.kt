@@ -144,11 +144,12 @@ class NetworkInfoProvider(
             }
         }
 
+        val hasPhoneStatePermission = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
         var cellularType: String? = null
         var cellularLevel: Int? = null
-        if (kind == ConnectionKind.CELLULAR &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        ) {
+        if (kind == ConnectionKind.CELLULAR && hasPhoneStatePermission) {
             val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
             if (telephony != null) {
                 cellularType = runCatching { networkTypeLabel(telephony.dataNetworkType) }.getOrNull()
