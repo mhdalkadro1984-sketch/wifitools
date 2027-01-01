@@ -317,6 +317,10 @@ class MainViewModel(
         _scanState.update { it.copy(isScanning = false) }
     }
 
+    fun setDeviceTrusted(ip: String, trusted: Boolean) {
+        viewModelScope.launch { container.repository.setDeviceTrusted(ip, trusted) }
+    }
+
     fun saveDeviceAlias(ip: String, alias: String) {
         viewModelScope.launch {
             container.repository.saveDeviceAlias(ip, alias)
