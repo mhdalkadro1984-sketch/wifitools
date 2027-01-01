@@ -84,43 +84,51 @@ object RouterProber {
                     requestMethod = "GET"
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) NetToolsMK")
                 }
-                val code = conn.responseCode
-                finalUrl = conn.url?.toString() ?: preferredUrl
-                serverHeader = conn.getHeaderField("Server")
-                val wwwAuth = conn.getHeaderField("WWW-Authenticate")
-                if (code == HttpURLConnection.HTTP_UNAUTHORIZED || !wwwAuth.isNullOrBlank()) {
-                    requiresBasicAuth = true
-                    authRealm = extractRealm(wwwAuth)
-                }
-
-                val stream = if (code in 200..399) conn.inputStream else conn.errorStream
-                if (stream != null) {
-                    val snippet = BufferedReader(InputStreamReader(stream)).use { reader ->
-                        val buf = CharArray(8192)
-                        val count = reader.read(buf)
-                        if (count > 0) String(buf, 0, count) else ""
+                try {
+                    val code = conn.responseCode
+                    finalUrl = conn.url?.toString() ?: preferredUrl
+                    serverHeader = conn.getHeaderField("Server")
+                    val wwwAuth = conn.getHeaderField("WWW-Authenticate")
+                    if (code == HttpURLConnection.HTTP_UNAUTHORIZED || !wwwAuth.isNullOrBlank()) {
+                        requiresBasicAuth = true
+                        authRealm = extractRealm(wwwAuth)
                     }
-                    pageTitle = extractTitle(snippet)
-                    if (serverHeader == null) serverHeader = ""
-                    val combinedFingerprint = "$pageTitle $serverHeader $authRealm $snippet".lowercase()
-                    val matched = detectBrandId(combinedFingerprint)
+
+                    // A 3xx response is not a router page. Redirects stay disabled,
+                    // and their response bodies are deliberately not parsed.
+                    val stream = when {
+                        code in 200..299 -> conn.inputStream
+                        code == HttpURLConnection.HTTP_UNAUTHORIZED || code >= 400 -> conn.errorStream
+                        else -> null
+                    }
+                    if (stream != null) {
+                        val snippet = BufferedReader(InputStreamReader(stream)).use { reader ->
+                            val buf = CharArray(8192)
+                            val count = reader.read(buf)
+                            if (count > 0) String(buf, 0, count) else ""
+                        }
+                        pageTitle = extractTitle(snippet)
+                        if (serverHeader == null) serverHeader = ""
+                        val combinedFingerprint = "$pageTitle $serverHeader $authRealm $snippet".lowercase()
+                        val matched = detectBrandId(combinedFingerprint)
+                        return@withContext RouterProbeResult(
+                            isProbing = false,
+                            checkedIp = cleanHost,
+                            isReachable = true,
+                            recommendedUrl = finalUrl,
+                            supportsHttp = supportsHttp,
+                            supportsHttps = supportsHttps,
+                            openAdminPorts = openPorts,
+                            detectedBrandId = matched,
+                            pageTitle = pageTitle,
+                            authRealm = authRealm,
+                            requiresBasicAuth = requiresBasicAuth,
+                            statusNoteAr = buildStatusNote(cleanHost, openPorts, requiresBasicAuth, matched)
+                        )
+                    }
+                } finally {
                     conn.disconnect()
-                    return@withContext RouterProbeResult(
-                        isProbing = false,
-                        checkedIp = cleanHost,
-                        isReachable = true,
-                        recommendedUrl = finalUrl,
-                        supportsHttp = supportsHttp,
-                        supportsHttps = supportsHttps,
-                        openAdminPorts = openPorts,
-                        detectedBrandId = matched,
-                        pageTitle = pageTitle,
-                        authRealm = authRealm,
-                        requiresBasicAuth = requiresBasicAuth,
-                        statusNoteAr = buildStatusNote(cleanHost, openPorts, requiresBasicAuth, matched)
-                    )
                 }
-                conn.disconnect()
             }
         }
 
