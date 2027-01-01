@@ -77,6 +77,8 @@ fun DevicesScreen(
     onCopyIp: (String) -> Unit,
     onOpenHostInWeb: (String) -> Unit,
     onQuickPingHost: (String) -> Unit,
+    trustedDeviceIps: Set<String> = emptySet(),
+    onToggleTrustedDevice: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var selectedDevice by remember { mutableStateOf<DiscoveredDevice?>(null) }
