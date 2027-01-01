@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.app.Activity
 import android.content.Intent
-import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSuggestion
 import android.provider.Settings
 import android.os.Build
@@ -152,9 +151,9 @@ fun NetToolsRoot(viewModel: MainViewModel) {
                     else -> throw IllegalArgumentException("نوع الحماية غير مدعوم")
                 }
                 val suggestion = builder.build()
-                val intent = Intent(WifiManager.ACTION_WIFI_ADD_NETWORKS).apply {
+                val intent = Intent(Settings.ACTION_WIFI_ADD_NETWORKS).apply {
                     putParcelableArrayListExtra(
-                        WifiManager.EXTRA_WIFI_NETWORK_LIST,
+                        Settings.EXTRA_WIFI_NETWORK_LIST,
                         arrayListOf(suggestion)
                     )
                 }
