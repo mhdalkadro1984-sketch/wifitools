@@ -298,7 +298,8 @@ class MainViewModel(
             container.lanScanner.scanSubnet(
                 localIp = snap.localIp,
                 gatewayIp = snap.gatewayIp,
-                aliases = aliases
+                aliases = aliases,
+                subnetMask = snap.subnetMask
             ).collect { state ->
                 _scanState.value = state
             }
