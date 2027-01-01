@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.app.Activity
+import android.content.Intent
+import android.net.wifi.WifiManager
+import android.net.wifi.WifiNetworkSuggestion
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -109,6 +113,52 @@ fun NetToolsRoot(viewModel: MainViewModel) {
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         viewModel.refreshNetwork(fetchPublicIp = false)
+    }
+
+    val wifiAddNetworkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        scope.launch {
+            val message = if (result.resultCode == Activity.RESULT_OK) {
+                "أكمل Android معالجة إضافة الشبكة. هذا لا يضمن اكتمال الاتصال؛ تحقق من حالة Wi-Fi."
+            } else {
+                "لم تتم إضافة الشبكة. يمكنك إعادة المحاولة أو مراجعة إعدادات Wi-Fi."
+            }
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val requestWifiNetworkAdd: (String, String, String, Boolean) -> Unit = { ssid, password, security, isHidden ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val builder = WifiNetworkSuggestion.Builder()
+                    .setSsid(ssid.trim())
+                    .setIsHiddenSsid(isHidden)
+                when (security) {
+                    "OPEN" -> Unit
+                    "WPA2" -> builder.setWpa2Passphrase(password)
+                    "WPA3" -> builder.setWpa3Passphrase(password)
+                    else -> throw IllegalArgumentException("نوع الحماية غير مدعوم")
+                }
+                val suggestion = builder.build()
+                val intent = Intent(WifiManager.ACTION_WIFI_ADD_NETWORKS).apply {
+                    putParcelableArrayListExtra(
+                        WifiManager.EXTRA_WIFI_NETWORK_LIST,
+                        arrayListOf(suggestion)
+                    )
+                }
+                wifiAddNetworkLauncher.launch(intent)
+            } catch (_: SecurityException) {
+                scope.launch { snackbarHostState.showSnackbar("رفض Android طلب إضافة الشبكة؛ راجع الأذونات.") }
+            } catch (_: IllegalArgumentException) {
+                scope.launch { snackbarHostState.showSnackbar("بيانات الشبكة غير صالحة أو نوع الحماية غير مدعوم.") }
+            }
+        } else {
+            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden)
+            scope.launch {
+                snackbarHostState.showSnackbar("أُرسل اقتراح الشبكة إلى Android؛ قد يتطلب الاتصال موافقة النظام.")
+            }
+        }
     }
 
     val copyToClipboard: (String, String) -> Unit = { label, value ->
@@ -233,11 +283,9 @@ fun NetToolsRoot(viewModel: MainViewModel) {
                                             permissionLauncher.launch(permissions.toTypedArray())
                                         },
                                         onAddHiddenNetwork = { ssid, password, security ->
-                                            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden = true)
+                                            requestWifiNetworkAdd(ssid, password, security, true)
                                         },
-                                        onSuggestConnection = { ssid, password, security, isHidden ->
-                                            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden)
-                                        }
+                                        onSuggestConnection = requestWifiNetworkAdd
                                     )
 
                                     AppTab.SPEED -> SpeedTestScreen(
