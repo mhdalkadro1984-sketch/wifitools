@@ -1,6 +1,10 @@
 # Validate Wi-Fi behavior and build the Android debug APK.
 name: Build Android APK
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main, master, 'feature/wifitools-audit-modernization', 'work/wifitools-professional-audit-2027' ]
