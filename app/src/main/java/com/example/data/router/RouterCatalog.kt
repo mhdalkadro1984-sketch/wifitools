@@ -533,6 +533,18 @@ object RouterCatalog {
                 )
             )
         )
+        ,
+        RouterBrand(
+            id = "moto-link",
+            name = "MOTO-LINK",
+            nameAr = "موتو لينك",
+            defaultIps = listOf("192.168.1.1"),
+            defaultUsernames = listOf("admin"),
+            defaultPasswords = listOf("راجع الملصق أسفل الراوتر"),
+            badgeColorHex = 0xFF2E9D62,
+            descriptionAr = "راوتر ML001 ‏4G/3G Triple Smart Wireless-N Router. عنوان الإدارة الافتراضي المذكور لهذا الطراز: 192.168.1.1.",
+            guides = emptyList()
+        )
     )
 
     fun findById(id: String): RouterBrand? = brands.firstOrNull { it.id == id }
