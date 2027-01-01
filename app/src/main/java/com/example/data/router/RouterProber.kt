@@ -178,7 +178,8 @@ object RouterProber {
     }
 
     fun detectBrandId(fingerprint: String): String? {
-        val normalized = fingerprint.lowercase()\n        return when {
+        val normalized = fingerprint.lowercase()
+        return when {
             normalized.contains("moto-link") || normalized.contains("ml001") || normalized.contains("triple smart wireless") -> "moto-link"
             normalized.contains("tp-link") || normalized.contains("tplink") || normalized.contains("archer") || normalized.contains("td-w") || normalized.contains("tl-wr") -> "tplink"
             normalized.contains("mercusys") || normalized.contains("mwlogin") -> "mercusys"
