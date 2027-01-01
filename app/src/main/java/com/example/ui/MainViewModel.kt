@@ -88,6 +88,9 @@ class MainViewModel(
         .map { list -> list.associate { it.ip to it.alias } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    val trustedDeviceIps: StateFlow<Set<String>> = container.repository.trustedDeviceIps
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     val savedRouters: StateFlow<List<SavedRouterEntity>> = container.repository.savedRouters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
