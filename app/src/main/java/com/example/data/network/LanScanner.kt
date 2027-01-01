@@ -106,9 +106,29 @@ class LanScanner {
 
         // Best-effort only: Android may hide or omit neighbor-cache entries on newer releases.
         val arpByIp = readArpTable()
-        val enriched = synchronized(foundLock) {
-            found.map { device -> device.copy(macAddress = arpByIp[device.ip]) }
+        val foundByIp = synchronized(foundLock) {
+            found.associateBy { it.ip }.toMutableMap()
         }
+        // ARP can reveal a live neighbor even when ICMP and common TCP ports are filtered.
+        val targetSet = targets.toHashSet()
+        arpByIp.forEach { (ip, mac) ->
+            if (ip in targetSet && ip !in foundByIp) {
+                foundByIp[ip] = DiscoveredDevice(
+                    ip = ip,
+                    hostname = ip,
+                    latencyMs = 0,
+                    macAddress = mac,
+                    category = DeviceCategory.UNKNOWN
+                )
+            }
+        }
+        val enriched = foundByIp.values.map { device ->
+            device.copy(macAddress = device.macAddress ?: arpByIp[device.ip])
+        }.sortedWith(
+            compareByDescending<DiscoveredDevice> { it.isGateway }
+                .thenByDescending { it.isSelf }
+                .thenBy { it.ip.substringAfterLast('.').toIntOrNull() ?: 999 }
+        )
         send(DeviceScanState(
             isScanning = false,
             scannedCount = hostCount,
