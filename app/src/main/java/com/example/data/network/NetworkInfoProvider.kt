@@ -144,7 +144,22 @@ class NetworkInfoProvider(
             }
         }
 
-        val signalPercent = rssiDbm?.let(::rssiToPercent) ?: 0
+        var cellularType: String? = null
+        var cellularLevel: Int? = null
+        if (kind == ConnectionKind.CELLULAR &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            if (telephony != null) {
+                cellularType = runCatching { networkTypeLabel(telephony.dataNetworkType) }.getOrNull()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    cellularLevel = runCatching { telephony.signalStrength?.level?.coerceIn(0, 4) }.getOrNull()
+                }
+            }
+        }
+        val signalPercent = rssiDbm?.let(::rssiToPercent)
+            ?: cellularLevel?.times(25)
+            ?: 0
 
         return NetworkSnapshot(
             isConnected = isConnected,
