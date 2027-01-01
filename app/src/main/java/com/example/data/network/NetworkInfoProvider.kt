@@ -175,6 +175,8 @@ class NetworkInfoProvider(
             rssiDbm = rssiDbm,
             signalPercent = signalPercent,
             wifiStandardLabel = wifiStandardLabel,
+            cellularNetworkTypeLabel = cellularType,
+            cellularSignalLevel = cellularLevel,
             publicIp = existingPublicIp,
             ispName = existingIsp,
             locationPermissionGranted = hasPerm,
