@@ -179,6 +179,7 @@ object RouterProber {
 
     fun detectBrandId(fingerprint: String): String? {
         return when {
+            fingerprint.contains("moto-link") || fingerprint.contains("ml001") || fingerprint.contains("triple smart wireless") -> "moto-link"
             fingerprint.contains("tp-link") || fingerprint.contains("tplink") || fingerprint.contains("archer") || fingerprint.contains("td-w") || fingerprint.contains("tl-wr") -> "tplink"
             fingerprint.contains("mercusys") || fingerprint.contains("mwlogin") -> "mercusys"
             fingerprint.contains("huawei") || fingerprint.contains("hg8245") || fingerprint.contains("hg8145") || fingerprint.contains("hg630") || fingerprint.contains("hilink") || fingerprint.contains("b311") || fingerprint.contains("b535") -> "huawei"
