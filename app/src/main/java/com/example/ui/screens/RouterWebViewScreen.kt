@@ -795,7 +795,7 @@ private fun normalizeRouterUrl(raw: String, preferHttps: Boolean): String {
     }
 }
  
-private fun isPrivateRouterIpv4(host: String): Boolean {
+internal fun isPrivateRouterIpv4(host: String): Boolean {
     val octets = host.split('.').map { it.toIntOrNull() ?: return false }
     if (octets.size != 4 || octets.any { it !in 0..255 }) return false
     return when {
