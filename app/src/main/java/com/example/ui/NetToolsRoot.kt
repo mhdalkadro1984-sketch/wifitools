@@ -8,6 +8,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSuggestion
+import android.provider.Settings
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -119,10 +120,20 @@ fun NetToolsRoot(viewModel: MainViewModel) {
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         scope.launch {
-            val message = if (result.resultCode == Activity.RESULT_OK) {
-                "أكمل Android معالجة إضافة الشبكة. هذا لا يضمن اكتمال الاتصال؛ تحقق من حالة Wi-Fi."
-            } else {
-                "لم تتم إضافة الشبكة. يمكنك إعادة المحاولة أو مراجعة إعدادات Wi-Fi."
+            val addResult = result.data
+                ?.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST)
+                ?.firstOrNull()
+            val message = when {
+                result.resultCode != Activity.RESULT_OK ->
+                    "ألغيت إضافة الشبكة من نافذة Android."
+                addResult == Settings.ADD_WIFI_RESULT_SUCCESS ->
+                    "حُفظت الشبكة في إعدادات Android. تحقق من حالة الاتصال؛ الحفظ لا يعني بالضرورة الاتصال الفوري."
+                addResult == Settings.ADD_WIFI_RESULT_ALREADY_EXISTS ->
+                    "الشبكة محفوظة مسبقاً في Android."
+                addResult == Settings.ADD_WIFI_RESULT_ADD_OR_UPDATE_FAILED ->
+                    "تعذر على Android حفظ إعدادات هذه الشبكة."
+                else ->
+                    "أكمل Android الطلب، لكن لم تصل نتيجة تفصيلية. تحقق من قائمة شبكات Wi-Fi."
             }
             snackbarHostState.showSnackbar(message)
         }
