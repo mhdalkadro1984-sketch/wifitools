@@ -262,18 +262,29 @@ fun HomeScreen(
                                 ) {
                                     HeroMetricChip(
                                         label = "الإشارة",
-                                        value = if (snapshot.rssiDbm != null) "${snapshot.rssiDbm} dBm" else snapshot.signalQualityArabic
+                                        value = when {
+                                            snapshot.rssiDbm != null -> "${snapshot.rssiDbm} dBm"
+                                            snapshot.connectionKind == ConnectionKind.CELLULAR && snapshot.cellularSignalLevel != null ->
+                                                "${snapshot.cellularSignalLevel}/4"
+                                            else -> snapshot.signalQualityArabic
+                                        }
                                     )
                                     HeroMetricChip(
-                                        label = "سرعة الربط",
-                                        value = snapshot.linkSpeedMbps?.let { "$it Mbps" } ?: "—"
+                                        label = if (snapshot.connectionKind == ConnectionKind.CELLULAR) "تقنية الاتصال" else "سرعة الربط",
+                                        value = if (snapshot.connectionKind == ConnectionKind.CELLULAR) {
+                                            snapshot.cellularNetworkTypeLabel ?: "غير متاحة"
+                                        } else {
+                                            snapshot.linkSpeedMbps?.let { "$it Mbps" } ?: "—"
+                                        }
                                     )
                                     HeroMetricChip(
                                         label = "القناة",
                                         value = snapshot.channelEstimate?.let { "CH $it" } ?: "—"
                                     )
                                 }
-                                if (snapshot.connectionKind == ConnectionKind.WIFI) {
+                                if (snapshot.connectionKind == ConnectionKind.WIFI ||
+                                    snapshot.connectionKind == ConnectionKind.CELLULAR && snapshot.cellularSignalLevel != null
+                                ) {
                                     Spacer(Modifier.height(10.dp))
                                     LinearProgressIndicator(
                                         progress = { (snapshot.signalPercent / 100f).coerceIn(0f, 1f) },
@@ -281,7 +292,7 @@ fun HomeScreen(
                                             .fillMaxWidth()
                                             .height(6.dp)
                                             .clip(CircleShape),
-                                        color = Color(0xFF10E588),
+                                        color = if (snapshot.connectionKind == ConnectionKind.CELLULAR) Color(0xFF69B7FF) else Color(0xFF10E588),
                                         trackColor = Color.White.copy(alpha = 0.2f)
                                     )
                                 }
