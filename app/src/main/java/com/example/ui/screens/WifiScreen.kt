@@ -44,6 +44,8 @@ fun WifiScreen(
     var showHidden by remember { mutableStateOf(false) }
     var selectedNetwork by remember { mutableStateOf<NearbyWifiNetwork?>(null) }
     var connectionPassword by remember { mutableStateOf("") }
+    val visibleNetworks = state.networks.filter { it.ssid != "شبكة مخفية" }
+    val hiddenNetworks = state.networks.filter { it.ssid == "شبكة مخفية" }
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -72,12 +74,36 @@ fun WifiScreen(
             Text("${state.networks.size} شبكة", color = MaterialTheme.colorScheme.primary)
         }
         LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state.networks, key = { it.bssid ?: it.ssid }) { network ->
-                WifiNetworkCard(network, onConnect = {
-                    val mode = network.suggestionSecurity
-                    if (mode == "OPEN") onSuggestConnection(network.ssid, "", mode, false)
-                    else if (mode != null) selectedNetwork = network
-                })
+            if (visibleNetworks.isNotEmpty()) {
+                item { Text("الشبكات ذات الاسم الظاهر", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                items(visibleNetworks, key = { it.bssid ?: it.ssid }) { network ->
+                    WifiNetworkCard(network, onConnect = {
+                        val mode = network.suggestionSecurity
+                        if (mode == "OPEN") onSuggestConnection(network.ssid, "", mode, false)
+                        else if (mode != null) selectedNetwork = network
+                    })
+                }
+            }
+            if (hiddenNetworks.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("شبكات مخفية مكتشفة (${hiddenNetworks.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("يعرض Android وجود الشبكة وقوة إشارتها وBSSID، لكنه لا يكشف اسم SSID المخفي من دون معرفة الاسم مسبقاً.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(hiddenNetworks, key = { it.bssid ?: "hidden-${it.rssi}-${it.frequencyMhz}" }) { network ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("شبكة مخفية", fontWeight = FontWeight.Bold)
+                                Text("${network.rssi} dBm", color = MaterialTheme.colorScheme.primary)
+                            }
+                            Text("BSSID: ${network.bssid ?: "غير متاح"}", style = MaterialTheme.typography.bodySmall)
+                            Text("النطاق: ${network.band}  •  الحماية: ${network.security}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
             if (state.networks.isEmpty()) item {
                 Text("لا توجد نتائج متاحة حالياً. تأكد من تشغيل Wi-Fi ومنح إذن الموقع وتفعيل خدمات الموقع إذا طلب النظام ذلك.",
