@@ -220,8 +220,8 @@ class NetworkInfoProvider(
         }
     }
 
-    private fun prefixLengthToMask(prefixLength: Int): String {
-        if (prefixLength !in 0..32) return "255.255.255.0"
+    private fun prefixLengthToMask(prefixLength: Int): String? {
+        if (prefixLength !in 0..32) return null
         val mask = if (prefixLength == 0) 0 else (-1 shl (32 - prefixLength))
         return listOf(
             (mask ushr 24) and 0xFF,
