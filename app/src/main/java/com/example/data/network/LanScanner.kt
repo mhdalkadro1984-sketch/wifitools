@@ -22,82 +22,76 @@ import java.util.concurrent.atomic.AtomicInteger
 class LanScanner {
     private val probePorts = listOf(80, 443, 53, 22, 445, 554, 8080, 62078, 9100, 5000)
 
+    /**
+     * Scans the connected IPv4 subnet, not an assumed /24.
+     * Very large networks are rejected rather than unexpectedly probing tens of thousands of hosts.
+     */
     fun scanSubnet(
         localIp: String?,
         gatewayIp: String?,
-        aliases: Map<String, String> = emptyMap()
+        aliases: Map<String, String> = emptyMap(),
+        subnetMask: String? = null
     ): Flow<DeviceScanState> = channelFlow {
         val baseIp = localIp ?: gatewayIp
-        if (baseIp.isNullOrBlank() || baseIp.count { it == '.' } != 3) {
-            send(
-                DeviceScanState(
-                    isScanning = false,
-                    errorMessage = "لا يوجد عنوان IP محلي. يرجى الاتصال بشبكة واي فاي أولاً."
-                )
-            )
+        val local = baseIp?.let(::ipv4ToLong)
+        val mask = ipv4ToLong(subnetMask ?: "255.255.255.0")
+        if (local == null || mask == null || !isContiguousMask(mask)) {
+            send(DeviceScanState(isScanning = false, errorMessage = "عنوان IP أو قناع الشبكة غير صالح. تعذّر تحديد نطاق الفحص بدقة."))
             return@channelFlow
         }
 
-        val prefix = baseIp.substringBeforeLast('.')
-        val total = 254
+        val prefixLength = java.lang.Long.bitCount(mask)
+        if (prefixLength !in 16..30) {
+            send(DeviceScanState(isScanning = false, errorMessage = "نطاق الشبكة /$prefixLength غير مدعوم للفحص الآمن."))
+            return@channelFlow
+        }
+
+        val network = local and mask
+        val broadcast = network or (0xFFFF_FFFFL xor mask)
+        val hostCount = (broadcast - network - 1L).toInt()
+        if (hostCount !in 1..1022) {
+            send(DeviceScanState(isScanning = false, errorMessage = "عدد عناوين الشبكة كبير جداً للفحص ضمن حدود الأداء الآمن."))
+            return@channelFlow
+        }
+
+        val gateway = gatewayIp?.let(::ipv4ToLong)
+        val targets = (network + 1L until broadcast).map(::longToIpv4)
+        val prefixLabel = "${longToIpv4(network)}/$prefixLength"
         val scanned = AtomicInteger(0)
         val found = mutableListOf<DiscoveredDevice>()
         val foundLock = Any()
         val semaphore = Semaphore(28)
-        val resultChannel = Channel<Pair<Int, DiscoveredDevice?>>(Channel.UNLIMITED)
+        val resultChannel = Channel<DiscoveredDevice?>(Channel.UNLIMITED)
 
-        send(
-            DeviceScanState(
-                isScanning = true,
-                scannedCount = 0,
-                totalCount = total,
-                subnetPrefix = "$prefix.0/24",
-                devices = emptyList()
-            )
-        )
+        send(DeviceScanState(isScanning = true, scannedCount = 0, totalCount = hostCount,
+            subnetPrefix = prefixLabel, devices = emptyList()))
 
         coroutineScope {
             val consumerJob = launch {
-                for ((_, device) in resultChannel) {
+                for (device in resultChannel) {
                     val count = scanned.incrementAndGet()
                     if (device != null) {
                         synchronized(foundLock) {
                             found.removeAll { it.ip == device.ip }
                             found.add(device)
-                            found.sortWith(
-                                compareByDescending<DiscoveredDevice> { it.isGateway }
-                                    .thenByDescending { it.isSelf }
-                                    .thenBy { it.ip.substringAfterLast('.').toIntOrNull() ?: 999 }
-                            )
+                            found.sortWith(compareByDescending<DiscoveredDevice> { it.isGateway }
+                                .thenByDescending { it.isSelf }
+                                .thenBy { it.ip.substringAfterLast('.').toIntOrNull() ?: 999 })
                         }
                     }
-                    if (count % 4 == 0 || device != null || count == total) {
+                    if (count % 4 == 0 || device != null || count == hostCount) {
                         val snapshot = synchronized(foundLock) { found.toList() }
-                        send(
-                            DeviceScanState(
-                                isScanning = count < total,
-                                scannedCount = count,
-                                totalCount = total,
-                                subnetPrefix = "$prefix.0/24",
-                                devices = snapshot,
-                                lastScanTimeMillis = if (count == total) System.currentTimeMillis() else null
-                            )
-                        )
+                        send(DeviceScanState(isScanning = count < hostCount, scannedCount = count,
+                            totalCount = hostCount, subnetPrefix = prefixLabel, devices = snapshot,
+                            lastScanTimeMillis = if (count == hostCount) System.currentTimeMillis() else null))
                     }
                 }
             }
 
-            val jobs = (1..total).map { host ->
+            val jobs = targets.map { ip ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
-                        val ip = "$prefix.$host"
-                        val device = probeHost(
-                            ip = ip,
-                            isGateway = ip == gatewayIp,
-                            isSelf = ip == localIp,
-                            alias = aliases[ip]
-                        )
-                        resultChannel.send(host to device)
+                        resultChannel.send(probeHost(ip, ip == gatewayIp, ip == localIp, aliases[ip]))
                     }
                 }
             }
@@ -107,70 +101,39 @@ class LanScanner {
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun probeHost(
-        ip: String,
-        isGateway: Boolean,
-        isSelf: Boolean,
-        alias: String?
-    ): DiscoveredDevice? {
-        if (isSelf) {
-            return DiscoveredDevice(
-                ip = ip,
-                hostname = runCatching { InetAddress.getByName(ip).hostName }.getOrDefault(ip),
-                customAlias = alias,
-                latencyMs = 0,
-                openPorts = emptyList(),
-                category = DeviceCategory.SELF,
-                isGateway = false,
-                isSelf = true
-            )
-        }
+    private fun probeHost(ip: String, isGateway: Boolean, isSelf: Boolean, alias: String?): DiscoveredDevice? {
+        if (isSelf) return DiscoveredDevice(
+            ip = ip, hostname = runCatching { InetAddress.getByName(ip).hostName }.getOrDefault(ip),
+            customAlias = alias, latencyMs = 0, openPorts = emptyList(),
+            category = DeviceCategory.SELF, isGateway = false, isSelf = true
+        )
 
         val startNs = System.nanoTime()
-        val reachableByIcmp = runCatching {
-            InetAddress.getByName(ip).isReachable(280)
-        }.getOrDefault(false)
-
+        val reachableByIcmp = runCatching { InetAddress.getByName(ip).isReachable(280) }.getOrDefault(false)
         val openPorts = mutableListOf<Int>()
         val portsToCheck = if (isGateway || reachableByIcmp) probePorts else listOf(80, 443, 62078, 53, 8080)
         for (port in portsToCheck) {
-            if (isTcpPortOpen(ip, port, timeoutMs = if (isGateway) 260 else 160)) {
+            if (isTcpPortOpen(ip, port, if (isGateway) 260 else 160)) {
                 openPorts.add(port)
                 if (!reachableByIcmp && !isGateway && openPorts.size >= 2) break
             }
         }
-
-        if (!isGateway && !reachableByIcmp && openPorts.isEmpty()) {
-            return null
-        }
+        if (!isGateway && !reachableByIcmp && openPorts.isEmpty()) return null
 
         val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).toInt().coerceAtLeast(1)
         val hostname = runCatching {
             val addr = InetAddress.getByName(ip)
             addr.canonicalHostName.takeIf { it.isNotBlank() } ?: ip
         }.getOrDefault(ip)
-
-        val category = inferCategory(isGateway, openPorts, hostname)
-        return DiscoveredDevice(
-            ip = ip,
-            hostname = hostname,
-            customAlias = alias,
-            latencyMs = latencyMs,
-            openPorts = openPorts.sorted(),
-            category = category,
-            isGateway = isGateway,
-            isSelf = false
-        )
+        return DiscoveredDevice(ip = ip, hostname = hostname, customAlias = alias,
+            latencyMs = latencyMs, openPorts = openPorts.sorted(),
+            category = inferCategory(isGateway, openPorts, hostname),
+            isGateway = isGateway, isSelf = false)
     }
 
-    private fun isTcpPortOpen(ip: String, port: Int, timeoutMs: Int): Boolean {
-        return runCatching {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(ip, port), timeoutMs)
-                true
-            }
-        }.getOrDefault(false)
-    }
+    private fun isTcpPortOpen(ip: String, port: Int, timeoutMs: Int): Boolean = runCatching {
+        Socket().use { it.connect(InetSocketAddress(ip, port), timeoutMs); true }
+    }.getOrDefault(false)
 
     private fun inferCategory(isGateway: Boolean, openPorts: List<Int>, hostname: String): DeviceCategory {
         if (isGateway) return DeviceCategory.ROUTER
@@ -183,6 +146,27 @@ class LanScanner {
             445 in openPorts || 22 in openPorts || h.contains("desktop") || h.contains("laptop") || h.contains("macbook") || h.contains("pc") -> DeviceCategory.COMPUTER
             53 in openPorts || (80 in openPorts && 443 in openPorts) -> DeviceCategory.ROUTER
             else -> DeviceCategory.UNKNOWN
+        }
+    }
+
+    internal companion object {
+        internal fun ipv4ToLong(value: String): Long? {
+            val parts = value.split('.')
+            if (parts.size != 4) return null
+            var result = 0L
+            for (part in parts) {
+                val octet = part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null
+                result = (result shl 8) or octet.toLong()
+            }
+            return result
+        }
+
+        internal fun longToIpv4(value: Long): String =
+            listOf(24, 16, 8, 0).joinToString(".") { ((value ushr it) and 0xFF).toString() }
+
+        internal fun isContiguousMask(mask: Long): Boolean {
+            val inverse = 0xFFFF_FFFFL xor mask
+            return (inverse and (inverse + 1L)) == 0L
         }
     }
 }
