@@ -19,6 +19,7 @@ class NetworkRepository(
 ) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val completedGuidesKey = stringSetPreferencesKey("completed_router_guides")
+    private val trustedDeviceIpsKey = stringSetPreferencesKey("trusted_device_ips")
 
     val speedHistory: Flow<List<SpeedTestRecord>> = database.speedTestDao().observeHistory()
     val deviceAliases: Flow<List<DeviceAliasEntity>> = database.deviceAliasDao().observeAliases()
