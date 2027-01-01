@@ -32,17 +32,16 @@ class LanScanner {
         aliases: Map<String, String> = emptyMap(),
         subnetMask: String? = null
     ): Flow<DeviceScanState> = channelFlow {
-        val baseIp = localIp ?: gatewayIp
-        val local = baseIp?.let(::ipv4ToLong)
-        val mask = ipv4ToLong(subnetMask ?: "255.255.255.0")
+        val local = localIp?.let(::ipv4ToLong)
+        val mask = subnetMask?.let(::ipv4ToLong)
         if (local == null || mask == null || !isContiguousMask(mask)) {
-            send(DeviceScanState(isScanning = false, errorMessage = "عنوان IP أو قناع الشبكة غير صالح. تعذّر تحديد نطاق الفحص بدقة."))
+            send(DeviceScanState(isScanning = false, errorMessage = "تعذّر قراءة عنوان IP المحلي أو قناع الشبكة الحقيقي. تحقق من اتصال الهاتف بالشبكة ثم أعد المحاولة."))
             return@channelFlow
         }
 
         val prefixLength = java.lang.Long.bitCount(mask)
-        if (prefixLength !in 16..30) {
-            send(DeviceScanState(isScanning = false, errorMessage = "نطاق الشبكة /$prefixLength غير مدعوم للفحص الآمن."))
+        if (prefixLength !in 22..30) {
+            send(DeviceScanState(isScanning = false, errorMessage = "نطاق الشبكة /$prefixLength خارج الحدود المدعومة حالياً (من /22 إلى /30)."))
             return@channelFlow
         }
 
