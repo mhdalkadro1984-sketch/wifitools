@@ -96,6 +96,7 @@ fun NetToolsRoot(viewModel: MainViewModel) {
     val wifiScan by viewModel.wifiScan.collectAsStateWithLifecycle()
     val wifiScanBusy by viewModel.wifiScanBusy.collectAsStateWithLifecycle()
     val savedRouters by viewModel.savedRouters.collectAsStateWithLifecycle()
+    val trustedDeviceIps by viewModel.trustedDeviceIps.collectAsStateWithLifecycle()
     val completedGuides by viewModel.completedGuideIds.collectAsStateWithLifecycle()
     val routerProbe by viewModel.routerProbe.collectAsStateWithLifecycle()
     val signalMonitor by viewModel.signalMonitor.collectAsStateWithLifecycle()
