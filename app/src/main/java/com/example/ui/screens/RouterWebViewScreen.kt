@@ -381,7 +381,7 @@ fun RouterWebViewScreen(
                     WebView(ctx).apply {
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
-                        cm.setAcceptThirdPartyCookies(this, true)
+                        cm.setAcceptThirdPartyCookies(this, false)
 
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -390,11 +390,11 @@ fun RouterWebViewScreen(
                         settings.displayZoomControls = false
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
-                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.javaScriptCanOpenWindowsAutomatically = false
                         settings.setSupportZoom(true)
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -463,7 +463,18 @@ fun RouterWebViewScreen(
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest?
-                            ): Boolean = false
+                            ): Boolean {
+                                val target = request?.url ?: return true
+                                if (!request.isForMainFrame) return false
+                                val schemeAllowed = target.scheme.equals("http", true) || target.scheme.equals("https", true)
+                                val hostAllowed = target.host?.let(::isPrivateRouterIpv4) == true
+                                if (!schemeAllowed || !hostAllowed) {
+                                    isLoading = false
+                                    errorDescription = "تم حظر الانتقال خارج واجهة الراوتر المحلية لحماية بيانات الشبكة. افتح الروابط الخارجية في المتصفح يدوياً إذا كنت تثق بها."
+                                    return true
+                                }
+                                return false
+                            }
 
                             override fun onReceivedHttpAuthRequest(
                                 view: WebView?,
