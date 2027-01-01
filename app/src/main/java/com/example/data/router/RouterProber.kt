@@ -178,24 +178,24 @@ object RouterProber {
     }
 
     fun detectBrandId(fingerprint: String): String? {
-        return when {
-            fingerprint.contains("moto-link") || fingerprint.contains("ml001") || fingerprint.contains("triple smart wireless") -> "moto-link"
-            fingerprint.contains("tp-link") || fingerprint.contains("tplink") || fingerprint.contains("archer") || fingerprint.contains("td-w") || fingerprint.contains("tl-wr") -> "tplink"
-            fingerprint.contains("mercusys") || fingerprint.contains("mwlogin") -> "mercusys"
-            fingerprint.contains("huawei") || fingerprint.contains("hg8245") || fingerprint.contains("hg8145") || fingerprint.contains("hg630") || fingerprint.contains("hilink") || fingerprint.contains("b311") || fingerprint.contains("b535") -> "huawei"
-            fingerprint.contains("zxhn") || fingerprint.contains("zte") -> "zte"
-            fingerprint.contains("tenda") -> "tenda"
-            fingerprint.contains("d-link") || fingerprint.contains("dlink") || fingerprint.contains("dir-") || fingerprint.contains("dsl-") -> "dlink"
-            fingerprint.contains("xiaomi") || fingerprint.contains("miwifi") || fingerprint.contains("redmi router") -> "xiaomi"
-            fingerprint.contains("netgear") || fingerprint.contains("nighthawk") || fingerprint.contains("orbi") -> "netgear"
-            fingerprint.contains("asuswrt") || fingerprint.contains("asus") || fingerprint.contains("rt-ax") -> "asus"
-            fingerprint.contains("mikrotik") || fingerprint.contains("routeros") || fingerprint.contains("webfig") -> "mikrotik"
-            fingerprint.contains("linksys") || fingerprint.contains("velop") -> "linksys"
-            fingerprint.contains("fiberhome") || fingerprint.contains("hg6143") -> "fiberhome"
-            fingerprint.contains("cudy") -> "cudy"
-            fingerprint.contains("totolink") -> "totolink"
-            fingerprint.contains("nokia") || fingerprint.contains("alcatel") -> "nokia"
-            fingerprint.contains("ubiquiti") || fingerprint.contains("unifi") || fingerprint.contains("airmax") || fingerprint.contains("edgeos") -> "ubiquiti"
+        val normalized = fingerprint.lowercase()\n        return when {
+            normalized.contains("moto-link") || normalized.contains("ml001") || normalized.contains("triple smart wireless") -> "moto-link"
+            normalized.contains("tp-link") || normalized.contains("tplink") || normalized.contains("archer") || normalized.contains("td-w") || normalized.contains("tl-wr") -> "tplink"
+            normalized.contains("mercusys") || normalized.contains("mwlogin") -> "mercusys"
+            normalized.contains("huawei") || normalized.contains("hg8245") || normalized.contains("hg8145") || normalized.contains("hg630") || normalized.contains("hilink") || normalized.contains("b311") || normalized.contains("b535") -> "huawei"
+            normalized.contains("zxhn") || normalized.contains("zte") -> "zte"
+            normalized.contains("tenda") -> "tenda"
+            normalized.contains("d-link") || normalized.contains("dlink") || normalized.contains("dir-") || normalized.contains("dsl-") -> "dlink"
+            normalized.contains("xiaomi") || normalized.contains("miwifi") || normalized.contains("redmi router") -> "xiaomi"
+            normalized.contains("netgear") || normalized.contains("nighthawk") || normalized.contains("orbi") -> "netgear"
+            normalized.contains("asuswrt") || normalized.contains("asus") || normalized.contains("rt-ax") -> "asus"
+            normalized.contains("mikrotik") || normalized.contains("routeros") || normalized.contains("webfig") -> "mikrotik"
+            normalized.contains("linksys") || normalized.contains("velop") -> "linksys"
+            normalized.contains("fiberhome") || normalized.contains("hg6143") -> "fiberhome"
+            normalized.contains("cudy") -> "cudy"
+            normalized.contains("totolink") -> "totolink"
+            normalized.contains("nokia") || normalized.contains("alcatel") -> "nokia"
+            normalized.contains("ubiquiti") || normalized.contains("unifi") || normalized.contains("airmax") || normalized.contains("edgeos") -> "ubiquiti"
             else -> null
         }
     }
