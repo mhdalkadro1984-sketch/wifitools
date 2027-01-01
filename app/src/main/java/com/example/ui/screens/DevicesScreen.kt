@@ -375,6 +375,14 @@ private fun DeviceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (device.macAddress != null) {
+                    Text(
+                        text = "MAC: ${device.macAddress}",
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (device.openPorts.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -428,7 +436,7 @@ private fun DeviceDetailDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "IP: ${device.ip}\nالمضيف: ${device.hostname}\nالنوع: ${device.category.labelAr}\nالمنافذ المفتوحة: ${device.openPorts.ifEmpty { listOf("لا يوجد") }.joinToString(", ")}",
+                    text = "IP: ${device.ip}\nMAC: ${device.macAddress ?: "غير متاح من Android"}\nالمضيف: ${device.hostname}\nالنوع: ${device.category.labelAr}\nالمنافذ المفتوحة: ${device.openPorts.ifEmpty { listOf("لا يوجد") }.joinToString(", ")}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
