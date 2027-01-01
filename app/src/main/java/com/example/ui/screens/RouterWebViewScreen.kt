@@ -512,7 +512,14 @@ fun RouterWebViewScreen(
                             ) {
                                 if (handler != null) {
                                     val failingUrl = error?.url ?: currentUrl
-                                    pendingSslHandler = handler to failingUrl
+                                    val host = Uri.parse(failingUrl).host.orEmpty()
+                                    if (isPrivateRouterIpv4(host)) {
+                                        pendingSslHandler = handler to failingUrl
+                                    } else {
+                                        handler.cancel()
+                                        isLoading = false
+                                        errorDescription = "تم حظر تجاوز شهادة الأمان لهذا العنوان. يسمح بتأكيد الشهادة الذاتية لعناوين الراوتر المحلية الخاصة فقط."
+                                    }
                                 }
                             }
                         }
@@ -785,5 +792,17 @@ private fun normalizeRouterUrl(raw: String, preferHttps: Boolean): String {
         clean.startsWith("http://") || clean.startsWith("https://") -> clean
         preferHttps -> "https://$clean"
         else -> "http://$clean"
+    }
+}
+ 
+private fun isPrivateRouterIpv4(host: String): Boolean {
+    val octets = host.split('.').map { it.toIntOrNull() ?: return false }
+    if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+    return when {
+        octets[0] == 10 -> true
+        octets[0] == 172 && octets[1] in 16..31 -> true
+        octets[0] == 192 && octets[1] == 168 -> true
+        octets[0] == 169 && octets[1] == 254 -> true
+        else -> false
     }
 }
