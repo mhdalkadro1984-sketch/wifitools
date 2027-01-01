@@ -181,6 +181,7 @@ class NetworkInfoProvider(
             publicIp = existingPublicIp,
             ispName = existingIsp,
             locationPermissionGranted = hasPerm,
+            phoneStatePermissionGranted = hasPhoneStatePermission,
             isWifiSsidHiddenByPermission = ssidHidden
         )
     }
