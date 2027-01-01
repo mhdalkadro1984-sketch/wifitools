@@ -26,6 +26,7 @@ data class NetworkSnapshot(
     val publicIp: String? = null,
     val ispName: String? = null,
     val locationPermissionGranted: Boolean = false,
+    val phoneStatePermissionGranted: Boolean = false,
     val isWifiSsidHiddenByPermission: Boolean = false,
     val isRefreshingPublicIp: Boolean = false
 ) {
