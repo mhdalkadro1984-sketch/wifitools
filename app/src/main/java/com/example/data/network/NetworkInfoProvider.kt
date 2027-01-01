@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
+import android.telephony.TelephonyManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.example.data.model.ConnectionKind
