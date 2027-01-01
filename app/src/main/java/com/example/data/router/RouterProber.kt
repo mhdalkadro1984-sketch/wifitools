@@ -34,11 +34,12 @@ object RouterProber {
             .substringBefore('/')
             .substringBefore(':')
 
-        if (cleanHost.isBlank()) {
+        if (!isPrivateRouterIpv4(cleanHost)) {
             return@withContext RouterProbeResult(
                 isProbing = false,
+                checkedIp = cleanHost.takeIf { it.isNotBlank() },
                 isReachable = false,
-                statusNoteAr = "عنوان الراوتر غير صالح."
+                statusNoteAr = "لأمان الفحص، أدخل عنوان IPv4 محلياً خاصاً بالراوتر (مثل 192.168.1.1). لا يتم فحص عناوين الإنترنت العامة أو أسماء النطاقات."
             )
         }
 
@@ -175,6 +176,18 @@ object RouterProber {
         if (wwwAuth.isNullOrBlank()) return null
         val match = Regex("realm=\"?([^\"]+)\"?", RegexOption.IGNORE_CASE).find(wwwAuth)
         return match?.groupValues?.getOrNull(1)?.trim()
+    }
+
+    internal fun isPrivateRouterIpv4(host: String): Boolean {
+        val octets = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+        return when {
+            octets[0] == 10 -> true
+            octets[0] == 172 && octets[1] in 16..31 -> true
+            octets[0] == 192 && octets[1] == 168 -> true
+            octets[0] == 169 && octets[1] == 254 -> true
+            else -> false
+        }
     }
 
     fun detectBrandId(fingerprint: String): String? {
