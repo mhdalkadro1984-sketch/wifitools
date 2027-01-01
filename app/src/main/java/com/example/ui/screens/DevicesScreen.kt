@@ -291,6 +291,8 @@ fun DevicesScreen(
     selectedDevice?.let { device ->
         DeviceDetailDialog(
             device = device,
+            isTrusted = device.ip in trustedDeviceIps,
+            onToggleTrusted = { trusted -> onToggleTrustedDevice(device.ip, trusted) },
             onDismiss = { selectedDevice = null },
             onSaveAlias = { alias ->
                 onSaveAlias(device.ip, alias)
