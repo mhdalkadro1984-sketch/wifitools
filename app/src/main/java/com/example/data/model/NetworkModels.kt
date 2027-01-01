@@ -96,6 +96,7 @@ data class DiscoveredDevice(
     val customAlias: String? = null,
     val latencyMs: Int,
     val openPorts: List<Int> = emptyList(),
+    val macAddress: String? = null,
     val category: DeviceCategory = DeviceCategory.UNKNOWN,
     val isGateway: Boolean = false,
     val isSelf: Boolean = false
