@@ -164,10 +164,29 @@ fun NetToolsRoot(viewModel: MainViewModel) {
             } catch (_: IllegalArgumentException) {
                 scope.launch { snackbarHostState.showSnackbar("بيانات الشبكة غير صالحة أو نوع الحماية غير مدعوم.") }
             }
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android 10 supports WifiNetworkSuggestion, but it does not show
+            // the Android 11+ add-network approval activity.
             viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden)
             scope.launch {
-                snackbarHostState.showSnackbar("أُرسل اقتراح الشبكة إلى Android؛ قد يتطلب الاتصال موافقة النظام.")
+                snackbarHostState.showSnackbar(
+                    "أُرسل اقتراح الشبكة إلى نظام Android 10. النظام يقرر الاتصال؛ هذا ليس اتصالاً فورياً."
+                )
+            }
+        } else {
+            // WifiNetworkSuggestion is unavailable before Android 10.
+            // Send the user to system Wi-Fi settings instead of reporting a false success.
+            scope.launch {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    snackbarHostState.showSnackbar(
+                        "هذا الإصدار من Android لا يدعم إضافة الشبكة من داخل التطبيق. أضفها يدوياً من إعدادات Wi-Fi."
+                    )
+                } catch (_: Exception) {
+                    snackbarHostState.showSnackbar(
+                        "تعذر فتح إعدادات Wi-Fi. افتح إعدادات الهاتف وأضف الشبكة يدوياً."
+                    )
+                }
             }
         }
     }
