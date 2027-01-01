@@ -21,6 +21,8 @@ data class NetworkSnapshot(
     val rssiDbm: Int? = null,
     val signalPercent: Int = 0,
     val wifiStandardLabel: String? = null,
+    val cellularNetworkTypeLabel: String? = null,
+    val cellularSignalLevel: Int? = null,
     val publicIp: String? = null,
     val ispName: String? = null,
     val locationPermissionGranted: Boolean = false,
