@@ -421,6 +421,8 @@ private fun DeviceCard(
 @Composable
 private fun DeviceDetailDialog(
     device: DiscoveredDevice,
+    isTrusted: Boolean,
+    onToggleTrusted: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onSaveAlias: (String) -> Unit,
     onCopyIp: () -> Unit,
