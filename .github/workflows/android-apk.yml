@@ -3,7 +3,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main, master, 'feature/wifitools-audit-modernization' ]
+    branches: [ main, master, 'feature/wifitools-audit-modernization', 'work/wifitools-professional-audit-2027' ]
   workflow_dispatch:
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run Wi-Fi model unit tests
+      - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build Debug APK
