@@ -13,6 +13,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import java.io.ByteArrayInputStream
 import com.example.data.router.RouterArabicTranslator
 import com.example.data.router.RouterCatalog
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -144,6 +146,17 @@ fun RouterWebViewScreen(
             add("192.168.3.1")
             add("192.168.100.1")
         }.distinct().take(7)
+    }
+
+    val allowedRouterHosts = remember(quickSwitchIps) {
+        quickSwitchIps.mapNotNull { candidate ->
+            val candidateUrl = if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true)) {
+                candidate
+            } else {
+                "http://$candidate"
+            }
+            Uri.parse(candidateUrl).host?.lowercase()
+        }.toSet()
     }
 
     val loadTarget: (String) -> Unit = { url ->
@@ -460,6 +473,29 @@ fun RouterWebViewScreen(
                                 runArabicTranslation(view)
                             }
 
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): WebResourceResponse? {
+                                val target = request?.url
+                                val schemeAllowed = target?.scheme.equals("http", true) ||
+                                    target?.scheme.equals("https", true)
+                                val host = target?.host?.lowercase()
+                                val hostAllowed = host != null &&
+                                    host in allowedRouterHosts &&
+                                    isPrivateRouterIpv4(host)
+                                if (schemeAllowed && hostAllowed) return null
+
+                                return WebResourceResponse(
+                                    "text/plain",
+                                    "UTF-8",
+                                    403,
+                                    "Blocked by router WebView policy",
+                                    mapOf("Cache-Control" to "no-store"),
+                                    ByteArrayInputStream(ByteArray(0))
+                                )
+                            }
+
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest?
@@ -467,7 +503,9 @@ fun RouterWebViewScreen(
                                 val target = request?.url ?: return true
                                 if (!request.isForMainFrame) return false
                                 val schemeAllowed = target.scheme.equals("http", true) || target.scheme.equals("https", true)
-                                val hostAllowed = target.host?.let(::isPrivateRouterIpv4) == true
+                                val hostAllowed = target.host?.lowercase()?.let { host ->
+                                    host in allowedRouterHosts && isPrivateRouterIpv4(host)
+                                } == true
                                 if (!schemeAllowed || !hostAllowed) {
                                     isLoading = false
                                     errorDescription = "تم حظر الانتقال خارج واجهة الراوتر المحلية لحماية بيانات الشبكة. افتح الروابط الخارجية في المتصفح يدوياً إذا كنت تثق بها."
