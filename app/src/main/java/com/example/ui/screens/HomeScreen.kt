@@ -81,6 +81,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onToggleSignalMonitor: () -> Unit,
     onRequestLocationPermission: () -> Unit,
+    onRequestPhoneStatePermission: () -> Unit,
     onCopyText: (label: String, value: String) -> Unit,
     onOpenSpeedTab: () -> Unit,
     onOpenDevicesTab: () -> Unit,
@@ -333,7 +334,7 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            OutlinedButton(onClick = onRequestLocationPermission) {
+                            OutlinedButton(onClick = onRequestPhoneStatePermission) {
                                 Text("سماح")
                             }
                         }
