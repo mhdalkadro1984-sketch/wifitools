@@ -54,7 +54,8 @@ class LanScanner {
             return@channelFlow
         }
 
-        val gateway = gatewayIp?.let(::ipv4ToLong)
+        val gateway = gatewayIp?.let(::ipv4ToLong)?.let(::longToIpv4)
+        val localAddress = longToIpv4(local)
         val targets = (network + 1L until broadcast).map(::longToIpv4)
         val prefixLabel = "${longToIpv4(network)}/$prefixLength"
         val scanned = AtomicInteger(0)
@@ -91,7 +92,7 @@ class LanScanner {
             val jobs = targets.map { ip ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
-                        resultChannel.send(probeHost(ip, ip == gatewayIp, ip == localIp, aliases[ip]))
+                        resultChannel.send(probeHost(ip, ip == gateway, ip == localAddress, aliases[ip]))
                     }
                 }
             }
