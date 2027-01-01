@@ -302,6 +302,45 @@ fun HomeScreen(
                 }
             }
 
+            // Permission guidance for cellular signal information
+            if (snapshot.connectionKind == ConnectionKind.CELLULAR && !snapshot.phoneStatePermissionGranted) {
+                item {
+                    GlassCard(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f),
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CellTower,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "عرض تقنية الشبكة وقوة إشارة الهاتف",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "يتطلب إذن الهاتف لقراءة نوع الاتصال ومستوى الإشارة فقط؛ لا يتيح هذا تحديد موقع البرج أو قياس المسافة إليه.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(onClick = onRequestLocationPermission) {
+                                Text("سماح")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Location permission banner if SSID is hidden
             if (snapshot.connectionKind == ConnectionKind.WIFI && !snapshot.locationPermissionGranted) {
                 item {
