@@ -77,6 +77,8 @@ fun DevicesScreen(
     onCopyIp: (String) -> Unit,
     onOpenHostInWeb: (String) -> Unit,
     onQuickPingHost: (String) -> Unit,
+    trustedDeviceIps: Set<String> = emptySet(),
+    onToggleTrustedDevice: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var selectedDevice by remember { mutableStateOf<DiscoveredDevice?>(null) }
@@ -289,6 +291,8 @@ fun DevicesScreen(
     selectedDevice?.let { device ->
         DeviceDetailDialog(
             device = device,
+            isTrusted = device.ip in trustedDeviceIps,
+            onToggleTrusted = { trusted -> onToggleTrustedDevice(device.ip, trusted) },
             onDismiss = { selectedDevice = null },
             onSaveAlias = { alias ->
                 onSaveAlias(device.ip, alias)
@@ -375,6 +379,14 @@ private fun DeviceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (device.macAddress != null) {
+                    Text(
+                        text = "MAC: ${device.macAddress}",
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (device.openPorts.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -409,6 +421,8 @@ private fun DeviceCard(
 @Composable
 private fun DeviceDetailDialog(
     device: DiscoveredDevice,
+    isTrusted: Boolean,
+    onToggleTrusted: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onSaveAlias: (String) -> Unit,
     onCopyIp: () -> Unit,
@@ -428,7 +442,7 @@ private fun DeviceDetailDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "IP: ${device.ip}\nالمضيف: ${device.hostname}\nالنوع: ${device.category.labelAr}\nالمنافذ المفتوحة: ${device.openPorts.ifEmpty { listOf("لا يوجد") }.joinToString(", ")}",
+                    text = "IP: ${device.ip}\nMAC: ${device.macAddress ?: "غير متاح من Android"}\nالمضيف: ${device.hostname}\nالنوع: ${device.category.labelAr}\nالمنافذ المفتوحة: ${device.openPorts.ifEmpty { listOf("لا يوجد") }.joinToString(", ")}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

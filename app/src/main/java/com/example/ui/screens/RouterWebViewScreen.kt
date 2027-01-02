@@ -13,6 +13,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import java.io.ByteArrayInputStream
 import com.example.data.router.RouterArabicTranslator
 import com.example.data.router.RouterCatalog
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -144,6 +146,17 @@ fun RouterWebViewScreen(
             add("192.168.3.1")
             add("192.168.100.1")
         }.distinct().take(7)
+    }
+
+    val allowedRouterHosts = remember(quickSwitchIps) {
+        quickSwitchIps.mapNotNull { candidate ->
+            val candidateUrl = if (candidate.startsWith("http://", true) || candidate.startsWith("https://", true)) {
+                candidate
+            } else {
+                "http://$candidate"
+            }
+            Uri.parse(candidateUrl).host?.lowercase()
+        }.toSet()
     }
 
     val loadTarget: (String) -> Unit = { url ->
@@ -381,7 +394,7 @@ fun RouterWebViewScreen(
                     WebView(ctx).apply {
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
-                        cm.setAcceptThirdPartyCookies(this, true)
+                        cm.setAcceptThirdPartyCookies(this, false)
 
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -390,11 +403,11 @@ fun RouterWebViewScreen(
                         settings.displayZoomControls = false
                         settings.useWideViewPort = true
                         settings.loadWithOverviewMode = true
-                        settings.javaScriptCanOpenWindowsAutomatically = true
+                        settings.javaScriptCanOpenWindowsAutomatically = false
                         settings.setSupportZoom(true)
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -460,10 +473,46 @@ fun RouterWebViewScreen(
                                 runArabicTranslation(view)
                             }
 
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): WebResourceResponse? {
+                                val target = request?.url
+                                val schemeAllowed = target?.scheme.equals("http", true) ||
+                                    target?.scheme.equals("https", true)
+                                val host = target?.host?.lowercase()
+                                val hostAllowed = host != null &&
+                                    host in allowedRouterHosts &&
+                                    isPrivateRouterIpv4(host)
+                                if (schemeAllowed && hostAllowed) return null
+
+                                return WebResourceResponse(
+                                    "text/plain",
+                                    "UTF-8",
+                                    403,
+                                    "Blocked by router WebView policy",
+                                    mapOf("Cache-Control" to "no-store"),
+                                    ByteArrayInputStream(ByteArray(0))
+                                )
+                            }
+
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest?
-                            ): Boolean = false
+                            ): Boolean {
+                                val target = request?.url ?: return true
+                                if (!request.isForMainFrame) return false
+                                val schemeAllowed = target.scheme.equals("http", true) || target.scheme.equals("https", true)
+                                val hostAllowed = target.host?.lowercase()?.let { host ->
+                                    host in allowedRouterHosts && isPrivateRouterIpv4(host)
+                                } == true
+                                if (!schemeAllowed || !hostAllowed) {
+                                    isLoading = false
+                                    errorDescription = "تم حظر الانتقال خارج واجهة الراوتر المحلية لحماية بيانات الشبكة. افتح الروابط الخارجية في المتصفح يدوياً إذا كنت تثق بها."
+                                    return true
+                                }
+                                return false
+                            }
 
                             override fun onReceivedHttpAuthRequest(
                                 view: WebView?,
@@ -512,7 +561,14 @@ fun RouterWebViewScreen(
                             ) {
                                 if (handler != null) {
                                     val failingUrl = error?.url ?: currentUrl
-                                    pendingSslHandler = handler to failingUrl
+                                    val host = Uri.parse(failingUrl).host.orEmpty()
+                                    if (isPrivateRouterIpv4(host)) {
+                                        pendingSslHandler = handler to failingUrl
+                                    } else {
+                                        handler.cancel()
+                                        isLoading = false
+                                        errorDescription = "تم حظر تجاوز شهادة الأمان لهذا العنوان. يسمح بتأكيد الشهادة الذاتية لعناوين الراوتر المحلية الخاصة فقط."
+                                    }
                                 }
                             }
                         }
@@ -785,5 +841,17 @@ private fun normalizeRouterUrl(raw: String, preferHttps: Boolean): String {
         clean.startsWith("http://") || clean.startsWith("https://") -> clean
         preferHttps -> "https://$clean"
         else -> "http://$clean"
+    }
+}
+ 
+internal fun isPrivateRouterIpv4(host: String): Boolean {
+    val octets = host.split('.').map { it.toIntOrNull() ?: return false }
+    if (octets.size != 4 || octets.any { it !in 0..255 }) return false
+    return when {
+        octets[0] == 10 -> true
+        octets[0] == 172 && octets[1] in 16..31 -> true
+        octets[0] == 192 && octets[1] == 168 -> true
+        octets[0] == 169 && octets[1] == 254 -> true
+        else -> false
     }
 }

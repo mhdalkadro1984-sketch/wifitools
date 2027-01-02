@@ -19,10 +19,14 @@ class NetworkRepository(
 ) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val completedGuidesKey = stringSetPreferencesKey("completed_router_guides")
+    private val trustedDeviceIpsKey = stringSetPreferencesKey("trusted_device_ips")
 
     val speedHistory: Flow<List<SpeedTestRecord>> = database.speedTestDao().observeHistory()
     val deviceAliases: Flow<List<DeviceAliasEntity>> = database.deviceAliasDao().observeAliases()
     val savedRouters: Flow<List<SavedRouterEntity>> = database.savedRouterDao().observeSavedRouters()
+    val trustedDeviceIps: Flow<Set<String>> = context.appDataStore.data.map { prefs ->
+        prefs[trustedDeviceIpsKey] ?: emptySet()
+    }
 
     val themeMode: Flow<AppThemeMode> = context.appDataStore.data.map { prefs ->
         val raw = prefs[themeKey] ?: AppThemeMode.DARK.name
@@ -60,6 +64,15 @@ class NetworkRepository(
 
     suspend fun clearSpeedHistory() {
         database.speedTestDao().clearAll()
+    }
+
+    suspend fun setDeviceTrusted(ip: String, trusted: Boolean) {
+        val cleanIp = ip.trim()
+        if (cleanIp.isEmpty()) return
+        context.appDataStore.edit { prefs ->
+            val current = prefs[trustedDeviceIpsKey] ?: emptySet()
+            prefs[trustedDeviceIpsKey] = if (trusted) current + cleanIp else current - cleanIp
+        }
     }
 
     suspend fun saveDeviceAlias(ip: String, alias: String) {

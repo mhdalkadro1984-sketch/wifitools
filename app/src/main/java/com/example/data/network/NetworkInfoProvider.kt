@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
+import android.telephony.TelephonyManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.example.data.model.ConnectionKind
@@ -18,7 +19,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.Inet4Address
-import java.net.NetworkInterface
 import kotlin.math.roundToInt
 
 class NetworkInfoProvider(
@@ -66,7 +66,7 @@ class NetworkInfoProvider(
         }
 
         val ipv4Link = linkProperties?.linkAddresses?.firstOrNull { it.address is Inet4Address }
-        val localIp = ipv4Link?.address?.hostAddress ?: findFallbackIpv4()
+        val localIp = ipv4Link?.address?.hostAddress
         val subnetMask = ipv4Link?.prefixLength?.let { prefixLengthToMask(it) }
 
         val gatewayFromRoute = linkProperties?.routes
@@ -144,7 +144,23 @@ class NetworkInfoProvider(
             }
         }
 
-        val signalPercent = rssiDbm?.let { rssiToPercent(it) } ?: if (isConnected) 70 else 0
+        val hasPhoneStatePermission = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.READ_PHONE_STATE
+        ) == PackageManager.PERMISSION_GRANTED
+        var cellularType: String? = null
+        var cellularLevel: Int? = null
+        if (kind == ConnectionKind.CELLULAR && hasPhoneStatePermission) {
+            val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            if (telephony != null) {
+                cellularType = runCatching { networkTypeLabel(telephony.dataNetworkType) }.getOrNull()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    cellularLevel = runCatching { telephony.signalStrength?.level?.coerceIn(0, 4) }.getOrNull()
+                }
+            }
+        }
+        val signalPercent = rssiDbm?.let(::rssiToPercent)
+            ?: cellularLevel?.times(25)
+            ?: 0
 
         return NetworkSnapshot(
             isConnected = isConnected,
@@ -160,9 +176,12 @@ class NetworkInfoProvider(
             rssiDbm = rssiDbm,
             signalPercent = signalPercent,
             wifiStandardLabel = wifiStandardLabel,
+            cellularNetworkTypeLabel = cellularType,
+            cellularSignalLevel = cellularLevel,
             publicIp = existingPublicIp,
             ispName = existingIsp,
             locationPermissionGranted = hasPerm,
+            phoneStatePermissionGranted = hasPhoneStatePermission,
             isWifiSsidHiddenByPermission = ssidHidden
         )
     }
@@ -220,8 +239,23 @@ class NetworkInfoProvider(
         }
     }
 
-    private fun prefixLengthToMask(prefixLength: Int): String {
-        if (prefixLength !in 0..32) return "255.255.255.0"
+    private fun networkTypeLabel(type: Int): String = when (type) {
+        TelephonyManager.NETWORK_TYPE_GPRS, TelephonyManager.NETWORK_TYPE_GSM -> "2G"
+        TelephonyManager.NETWORK_TYPE_EDGE, TelephonyManager.NETWORK_TYPE_CDMA,
+        TelephonyManager.NETWORK_TYPE_1xRTT, TelephonyManager.NETWORK_TYPE_IDEN -> "2G"
+        TelephonyManager.NETWORK_TYPE_UMTS, TelephonyManager.NETWORK_TYPE_EVDO_0,
+        TelephonyManager.NETWORK_TYPE_EVDO_A, TelephonyManager.NETWORK_TYPE_HSDPA,
+        TelephonyManager.NETWORK_TYPE_HSUPA, TelephonyManager.NETWORK_TYPE_HSPA,
+        TelephonyManager.NETWORK_TYPE_EVDO_B, TelephonyManager.NETWORK_TYPE_EHRPD,
+        TelephonyManager.NETWORK_TYPE_HSPAP, TelephonyManager.NETWORK_TYPE_TD_SCDMA -> "3G"
+        TelephonyManager.NETWORK_TYPE_LTE -> "4G LTE"
+        TelephonyManager.NETWORK_TYPE_NR -> "5G NR"
+        TelephonyManager.NETWORK_TYPE_IWLAN -> "Wi-Fi Calling"
+        else -> "غير معروف"
+    }
+
+    private fun prefixLengthToMask(prefixLength: Int): String? {
+        if (prefixLength !in 0..32) return null
         val mask = if (prefixLength == 0) 0 else (-1 shl (32 - prefixLength))
         return listOf(
             (mask ushr 24) and 0xFF,
@@ -235,13 +269,4 @@ class NetworkInfoProvider(
         return "${ip and 0xFF}.${(ip ushr 8) and 0xFF}.${(ip ushr 16) and 0xFF}.${(ip ushr 24) and 0xFF}"
     }
 
-    private fun findFallbackIpv4(): String? {
-        return runCatching {
-            NetworkInterface.getNetworkInterfaces()?.toList()
-                ?.filter { it.isUp && !it.isLoopback }
-                ?.flatMap { it.inetAddresses.toList() }
-                ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
-                ?.hostAddress
-        }.getOrNull()
-    }
 }

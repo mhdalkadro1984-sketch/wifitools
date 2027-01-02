@@ -88,6 +88,9 @@ class MainViewModel(
         .map { list -> list.associate { it.ip to it.alias } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    val trustedDeviceIps: StateFlow<Set<String>> = container.repository.trustedDeviceIps
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     val savedRouters: StateFlow<List<SavedRouterEntity>> = container.repository.savedRouters
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -160,9 +163,12 @@ class MainViewModel(
                 samples.add(sigPct.toFloat())
                 if (samples.size > 28) samples.removeAt(0)
 
-                val score = computeConnectionScore(snap.isConnected, sigPct, snap.linkSpeedMbps, gwRttMs)
+                val score = if (snap.rssiDbm == null) 0 else {
+                    computeConnectionScore(snap.isConnected, sigPct, snap.linkSpeedMbps, gwRttMs)
+                }
                 val grade = when {
                     !snap.isConnected -> "غير متصل"
+                    snap.rssiDbm == null -> "بيانات الإشارة غير متاحة"
                     score >= 82 -> "ممتاز"
                     score >= 65 -> "جيد جداً"
                     score >= 45 -> "متوسط"
@@ -298,7 +304,8 @@ class MainViewModel(
             container.lanScanner.scanSubnet(
                 localIp = snap.localIp,
                 gatewayIp = snap.gatewayIp,
-                aliases = aliases
+                aliases = aliases,
+                subnetMask = snap.subnetMask
             ).collect { state ->
                 _scanState.value = state
             }
@@ -308,6 +315,10 @@ class MainViewModel(
     fun stopDeviceScan() {
         scanJob?.cancel()
         _scanState.update { it.copy(isScanning = false) }
+    }
+
+    fun setDeviceTrusted(ip: String, trusted: Boolean) {
+        viewModelScope.launch { container.repository.setDeviceTrusted(ip, trusted) }
     }
 
     fun saveDeviceAlias(ip: String, alias: String) {

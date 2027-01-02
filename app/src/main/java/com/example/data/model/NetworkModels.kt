@@ -21,9 +21,12 @@ data class NetworkSnapshot(
     val rssiDbm: Int? = null,
     val signalPercent: Int = 0,
     val wifiStandardLabel: String? = null,
+    val cellularNetworkTypeLabel: String? = null,
+    val cellularSignalLevel: Int? = null,
     val publicIp: String? = null,
     val ispName: String? = null,
     val locationPermissionGranted: Boolean = false,
+    val phoneStatePermissionGranted: Boolean = false,
     val isWifiSsidHiddenByPermission: Boolean = false,
     val isRefreshingPublicIp: Boolean = false
 ) {
@@ -96,6 +99,7 @@ data class DiscoveredDevice(
     val customAlias: String? = null,
     val latencyMs: Int,
     val openPorts: List<Int> = emptyList(),
+    val macAddress: String? = null,
     val category: DeviceCategory = DeviceCategory.UNKNOWN,
     val isGateway: Boolean = false,
     val isSelf: Boolean = false

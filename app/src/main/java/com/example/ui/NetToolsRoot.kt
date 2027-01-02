@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.app.Activity
+import android.content.Intent
+import android.net.wifi.WifiNetworkSuggestion
+import android.provider.Settings
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,6 +96,7 @@ fun NetToolsRoot(viewModel: MainViewModel) {
     val wifiScan by viewModel.wifiScan.collectAsStateWithLifecycle()
     val wifiScanBusy by viewModel.wifiScanBusy.collectAsStateWithLifecycle()
     val savedRouters by viewModel.savedRouters.collectAsStateWithLifecycle()
+    val trustedDeviceIps by viewModel.trustedDeviceIps.collectAsStateWithLifecycle()
     val completedGuides by viewModel.completedGuideIds.collectAsStateWithLifecycle()
     val routerProbe by viewModel.routerProbe.collectAsStateWithLifecycle()
     val signalMonitor by viewModel.signalMonitor.collectAsStateWithLifecycle()
@@ -109,6 +114,81 @@ fun NetToolsRoot(viewModel: MainViewModel) {
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         viewModel.refreshNetwork(fetchPublicIp = false)
+    }
+
+    val wifiAddNetworkLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        scope.launch {
+            val addResult = result.data
+                ?.getIntegerArrayListExtra(Settings.EXTRA_WIFI_NETWORK_RESULT_LIST)
+                ?.firstOrNull()
+            val message = when {
+                result.resultCode != Activity.RESULT_OK ->
+                    "ألغيت إضافة الشبكة من نافذة Android."
+                addResult == Settings.ADD_WIFI_RESULT_SUCCESS ->
+                    "حُفظت الشبكة في إعدادات Android. تحقق من حالة الاتصال؛ الحفظ لا يعني بالضرورة الاتصال الفوري."
+                addResult == Settings.ADD_WIFI_RESULT_ALREADY_EXISTS ->
+                    "الشبكة محفوظة مسبقاً في Android."
+                addResult == Settings.ADD_WIFI_RESULT_ADD_OR_UPDATE_FAILED ->
+                    "تعذر على Android حفظ إعدادات هذه الشبكة."
+                else ->
+                    "أكمل Android الطلب، لكن لم تصل نتيجة تفصيلية. تحقق من قائمة شبكات Wi-Fi."
+            }
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val requestWifiNetworkAdd: (String, String, String, Boolean) -> Unit = { ssid, password, security, isHidden ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val builder = WifiNetworkSuggestion.Builder()
+                    .setSsid(ssid.trim())
+                    .setIsHiddenSsid(isHidden)
+                when (security) {
+                    "OPEN" -> Unit
+                    "WPA2" -> builder.setWpa2Passphrase(password)
+                    "WPA3" -> builder.setWpa3Passphrase(password)
+                    else -> throw IllegalArgumentException("نوع الحماية غير مدعوم")
+                }
+                val suggestion = builder.build()
+                val intent = Intent(Settings.ACTION_WIFI_ADD_NETWORKS).apply {
+                    putParcelableArrayListExtra(
+                        Settings.EXTRA_WIFI_NETWORK_LIST,
+                        arrayListOf(suggestion)
+                    )
+                }
+                wifiAddNetworkLauncher.launch(intent)
+            } catch (_: SecurityException) {
+                scope.launch { snackbarHostState.showSnackbar("رفض Android طلب إضافة الشبكة؛ راجع الأذونات.") }
+            } catch (_: IllegalArgumentException) {
+                scope.launch { snackbarHostState.showSnackbar("بيانات الشبكة غير صالحة أو نوع الحماية غير مدعوم.") }
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android 10 supports WifiNetworkSuggestion, but it does not show
+            // the Android 11+ add-network approval activity.
+            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden)
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    "أُرسل اقتراح الشبكة إلى نظام Android 10. النظام يقرر الاتصال؛ هذا ليس اتصالاً فورياً."
+                )
+            }
+        } else {
+            // WifiNetworkSuggestion is unavailable before Android 10.
+            // Send the user to system Wi-Fi settings instead of reporting a false success.
+            scope.launch {
+                try {
+                    context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    snackbarHostState.showSnackbar(
+                        "هذا الإصدار من Android لا يدعم إضافة الشبكة من داخل التطبيق. أضفها يدوياً من إعدادات Wi-Fi."
+                    )
+                } catch (_: Exception) {
+                    snackbarHostState.showSnackbar(
+                        "تعذر فتح إعدادات Wi-Fi. افتح إعدادات الهاتف وأضف الشبكة يدوياً."
+                    )
+                }
+            }
+        }
     }
 
     val copyToClipboard: (String, String) -> Unit = { label, value ->
@@ -205,6 +285,11 @@ fun NetToolsRoot(viewModel: MainViewModel) {
                                             }
                                             permissionLauncher.launch(permissions.toTypedArray())
                                         },
+                                        onRequestPhoneStatePermission = {
+                                            permissionLauncher.launch(
+                                                arrayOf(Manifest.permission.READ_PHONE_STATE)
+                                            )
+                                        },
                                         onCopyText = copyToClipboard,
                                         onOpenSpeedTab = { currentTab = AppTab.SPEED },
                                         onOpenDevicesTab = { currentTab = AppTab.DEVICES },
@@ -233,11 +318,9 @@ fun NetToolsRoot(viewModel: MainViewModel) {
                                             permissionLauncher.launch(permissions.toTypedArray())
                                         },
                                         onAddHiddenNetwork = { ssid, password, security ->
-                                            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden = true)
+                                            requestWifiNetworkAdd(ssid, password, security, true)
                                         },
-                                        onSuggestConnection = { ssid, password, security, isHidden ->
-                                            viewModel.addHiddenWifiNetwork(ssid, password, security, isHidden)
-                                        }
+                                        onSuggestConnection = requestWifiNetworkAdd
                                     )
 
                                     AppTab.SPEED -> SpeedTestScreen(
@@ -251,6 +334,8 @@ fun NetToolsRoot(viewModel: MainViewModel) {
 
                                     AppTab.DEVICES -> DevicesScreen(
                                         state = scanState,
+                                        trustedDeviceIps = trustedDeviceIps,
+                                        onToggleTrustedDevice = { ip, trusted -> viewModel.setDeviceTrusted(ip, trusted) },
                                         subnetLabel = network.localIp?.let { "الشبكة الحالية: ${it.substringBeforeLast('.')}.0/24" },
                                         onStartScan = { viewModel.startDeviceScan() },
                                         onStopScan = { viewModel.stopDeviceScan() },

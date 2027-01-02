@@ -34,11 +34,12 @@ object RouterProber {
             .substringBefore('/')
             .substringBefore(':')
 
-        if (cleanHost.isBlank()) {
+        if (!isPrivateRouterIpv4(cleanHost)) {
             return@withContext RouterProbeResult(
                 isProbing = false,
+                checkedIp = cleanHost.takeIf { it.isNotBlank() },
                 isReachable = false,
-                statusNoteAr = "عنوان الراوتر غير صالح."
+                statusNoteAr = "لأمان الفحص، أدخل عنوان IPv4 محلياً خاصاً بالراوتر (مثل 192.168.1.1). لا يتم فحص عناوين الإنترنت العامة أو أسماء النطاقات."
             )
         }
 
@@ -77,47 +78,57 @@ object RouterProber {
                 val conn = (URL(preferredUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 1500
                     readTimeout = 1800
-                    instanceFollowRedirects = true
+                    // Never follow a router-controlled redirect to an external host.
+                    // The initial probe is restricted to a private IPv4 address.
+                    instanceFollowRedirects = false
                     requestMethod = "GET"
                     setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) NetToolsMK")
                 }
-                val code = conn.responseCode
-                finalUrl = conn.url?.toString() ?: preferredUrl
-                serverHeader = conn.getHeaderField("Server")
-                val wwwAuth = conn.getHeaderField("WWW-Authenticate")
-                if (code == HttpURLConnection.HTTP_UNAUTHORIZED || !wwwAuth.isNullOrBlank()) {
-                    requiresBasicAuth = true
-                    authRealm = extractRealm(wwwAuth)
-                }
-
-                val stream = if (code in 200..399) conn.inputStream else conn.errorStream
-                if (stream != null) {
-                    val snippet = BufferedReader(InputStreamReader(stream)).use { reader ->
-                        val buf = CharArray(8192)
-                        val count = reader.read(buf)
-                        if (count > 0) String(buf, 0, count) else ""
+                try {
+                    val code = conn.responseCode
+                    finalUrl = conn.url?.toString() ?: preferredUrl
+                    serverHeader = conn.getHeaderField("Server")
+                    val wwwAuth = conn.getHeaderField("WWW-Authenticate")
+                    if (code == HttpURLConnection.HTTP_UNAUTHORIZED || !wwwAuth.isNullOrBlank()) {
+                        requiresBasicAuth = true
+                        authRealm = extractRealm(wwwAuth)
                     }
-                    pageTitle = extractTitle(snippet)
-                    if (serverHeader == null) serverHeader = ""
-                    val combinedFingerprint = "$pageTitle $serverHeader $authRealm $snippet".lowercase()
-                    val matched = detectBrandId(combinedFingerprint)
+
+                    // A 3xx response is not a router page. Redirects stay disabled,
+                    // and their response bodies are deliberately not parsed.
+                    val stream = when {
+                        code in 200..299 -> conn.inputStream
+                        code == HttpURLConnection.HTTP_UNAUTHORIZED || code >= 400 -> conn.errorStream
+                        else -> null
+                    }
+                    if (stream != null) {
+                        val snippet = BufferedReader(InputStreamReader(stream)).use { reader ->
+                            val buf = CharArray(8192)
+                            val count = reader.read(buf)
+                            if (count > 0) String(buf, 0, count) else ""
+                        }
+                        pageTitle = extractTitle(snippet)
+                        if (serverHeader == null) serverHeader = ""
+                        val combinedFingerprint = "$pageTitle $serverHeader $authRealm $snippet".lowercase()
+                        val matched = detectBrandId(combinedFingerprint)
+                        return@withContext RouterProbeResult(
+                            isProbing = false,
+                            checkedIp = cleanHost,
+                            isReachable = true,
+                            recommendedUrl = finalUrl,
+                            supportsHttp = supportsHttp,
+                            supportsHttps = supportsHttps,
+                            openAdminPorts = openPorts,
+                            detectedBrandId = matched,
+                            pageTitle = pageTitle,
+                            authRealm = authRealm,
+                            requiresBasicAuth = requiresBasicAuth,
+                            statusNoteAr = buildStatusNote(cleanHost, openPorts, requiresBasicAuth, matched)
+                        )
+                    }
+                } finally {
                     conn.disconnect()
-                    return@withContext RouterProbeResult(
-                        isProbing = false,
-                        checkedIp = cleanHost,
-                        isReachable = true,
-                        recommendedUrl = finalUrl,
-                        supportsHttp = supportsHttp,
-                        supportsHttps = supportsHttps,
-                        openAdminPorts = openPorts,
-                        detectedBrandId = matched,
-                        pageTitle = pageTitle,
-                        authRealm = authRealm,
-                        requiresBasicAuth = requiresBasicAuth,
-                        statusNoteAr = buildStatusNote(cleanHost, openPorts, requiresBasicAuth, matched)
-                    )
                 }
-                conn.disconnect()
             }
         }
 
@@ -177,24 +188,38 @@ object RouterProber {
         return match?.groupValues?.getOrNull(1)?.trim()
     }
 
-    fun detectBrandId(fingerprint: String): String? {
+    internal fun isPrivateRouterIpv4(host: String): Boolean {
+        val octets = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (octets.size != 4 || octets.any { it !in 0..255 }) return false
         return when {
-            fingerprint.contains("tp-link") || fingerprint.contains("tplink") || fingerprint.contains("archer") || fingerprint.contains("td-w") || fingerprint.contains("tl-wr") -> "tplink"
-            fingerprint.contains("mercusys") || fingerprint.contains("mwlogin") -> "mercusys"
-            fingerprint.contains("huawei") || fingerprint.contains("hg8245") || fingerprint.contains("hg8145") || fingerprint.contains("hg630") || fingerprint.contains("hilink") || fingerprint.contains("b311") || fingerprint.contains("b535") -> "huawei"
-            fingerprint.contains("zxhn") || fingerprint.contains("zte") -> "zte"
-            fingerprint.contains("tenda") -> "tenda"
-            fingerprint.contains("d-link") || fingerprint.contains("dlink") || fingerprint.contains("dir-") || fingerprint.contains("dsl-") -> "dlink"
-            fingerprint.contains("xiaomi") || fingerprint.contains("miwifi") || fingerprint.contains("redmi router") -> "xiaomi"
-            fingerprint.contains("netgear") || fingerprint.contains("nighthawk") || fingerprint.contains("orbi") -> "netgear"
-            fingerprint.contains("asuswrt") || fingerprint.contains("asus") || fingerprint.contains("rt-ax") -> "asus"
-            fingerprint.contains("mikrotik") || fingerprint.contains("routeros") || fingerprint.contains("webfig") -> "mikrotik"
-            fingerprint.contains("linksys") || fingerprint.contains("velop") -> "linksys"
-            fingerprint.contains("fiberhome") || fingerprint.contains("hg6143") -> "fiberhome"
-            fingerprint.contains("cudy") -> "cudy"
-            fingerprint.contains("totolink") -> "totolink"
-            fingerprint.contains("nokia") || fingerprint.contains("alcatel") -> "nokia"
-            fingerprint.contains("ubiquiti") || fingerprint.contains("unifi") || fingerprint.contains("airmax") || fingerprint.contains("edgeos") -> "ubiquiti"
+            octets[0] == 10 -> true
+            octets[0] == 172 && octets[1] in 16..31 -> true
+            octets[0] == 192 && octets[1] == 168 -> true
+            octets[0] == 169 && octets[1] == 254 -> true
+            else -> false
+        }
+    }
+
+    fun detectBrandId(fingerprint: String): String? {
+        val normalized = fingerprint.lowercase()
+        return when {
+            normalized.contains("moto-link") || normalized.contains("ml001") || normalized.contains("triple smart wireless") -> "moto-link"
+            normalized.contains("tp-link") || normalized.contains("tplink") || normalized.contains("archer") || normalized.contains("td-w") || normalized.contains("tl-wr") -> "tplink"
+            normalized.contains("mercusys") || normalized.contains("mwlogin") -> "mercusys"
+            normalized.contains("huawei") || normalized.contains("hg8245") || normalized.contains("hg8145") || normalized.contains("hg630") || normalized.contains("hilink") || normalized.contains("b311") || normalized.contains("b535") -> "huawei"
+            normalized.contains("zxhn") || normalized.contains("zte") -> "zte"
+            normalized.contains("tenda") -> "tenda"
+            normalized.contains("d-link") || normalized.contains("dlink") || normalized.contains("dir-") || normalized.contains("dsl-") -> "dlink"
+            normalized.contains("xiaomi") || normalized.contains("miwifi") || normalized.contains("redmi router") -> "xiaomi"
+            normalized.contains("netgear") || normalized.contains("nighthawk") || normalized.contains("orbi") -> "netgear"
+            normalized.contains("asuswrt") || normalized.contains("asus") || normalized.contains("rt-ax") -> "asus"
+            normalized.contains("mikrotik") || normalized.contains("routeros") || normalized.contains("webfig") -> "mikrotik"
+            normalized.contains("linksys") || normalized.contains("velop") -> "linksys"
+            normalized.contains("fiberhome") || normalized.contains("hg6143") -> "fiberhome"
+            normalized.contains("cudy") -> "cudy"
+            normalized.contains("totolink") -> "totolink"
+            normalized.contains("nokia") || normalized.contains("alcatel") -> "nokia"
+            normalized.contains("ubiquiti") || normalized.contains("unifi") || normalized.contains("airmax") || normalized.contains("edgeos") -> "ubiquiti"
             else -> null
         }
     }
